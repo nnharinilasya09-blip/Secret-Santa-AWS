@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Secret Santa — Exchange a Little Christmas Magic</title>
+
+  <!-- Google Fonts (Playful Festive + Clean Body) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Mountains+of+Christmas:wght@700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Lively Snowfall Layer -->
+  <canvas id="snow-canvas" aria-hidden="true"></canvas>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Navigation Bar -->
+  <header class="navbar" id="navbar">
+    <div class="container nav-container">
+      <a href="#hero" class="nav-brand">
+        <span class="brand-icon" aria-hidden="true">
+          <i class="fa-solid fa-gift"></i>
+        </span>
+        <span class="brand-name">Secret Santa</span>
+      </a>
+
+      <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation menu" aria-expanded="false">
+        <i class="fa-solid fa-bars"></i>
+      </button>
+
+      <nav class="nav-menu" id="nav-menu" aria-label="Primary navigation">
+        <ul class="nav-links">
+          <li><a href="#how-it-works" class="nav-link">How It Works</a></li>
+          <li><a href="#wishlist" class="nav-link">Wishlist</a></li>
+          <li><a href="#queries" class="nav-link">Queries</a></li>
+          <li id="nav-room-item" class="hidden">
+            <a href="#room-dashboard" class="nav-link nav-link-highlight">
+              <i class="fa-solid fa-sleigh"></i> My Room
+            </a>
+          </li>
+        </ul>
+
+        <!-- Guest Auth Actions -->
+        <div class="nav-auth" id="nav-auth-guest">
+          <button type="button" class="btn btn-ghost" id="btn-open-signin">Sign In</button>
+          <button type="button" class="btn btn-primary" id="btn-open-register">Register</button>
+        </div>
+
+        <!-- Authenticated User Actions -->
+        <div class="nav-auth hidden" id="nav-auth-user">
+          <span class="user-pill" id="nav-user-name">
+            <i class="fa-regular fa-snowflake"></i>
+            <span id="nav-user-label">Guest</span>
+          </span>
+          <button type="button" class="btn btn-outline-sm" id="btn-logout">Logout</button>
+        </div>
+      </nav>
+    </div>
+
+    <!-- Twinkling Christmas Fairy Lights -->
+    <div class="fairy-lights" aria-hidden="true">
+      <span class="bulb red"></span>
+      <span class="bulb gold"></span>
+      <span class="bulb green"></span>
+      <span class="bulb blue"></span>
+      <span class="bulb red"></span>
+      <span class="bulb gold"></span>
+      <span class="bulb green"></span>
+      <span class="bulb blue"></span>
+      <span class="bulb red"></span>
+      <span class="bulb gold"></span>
+      <span class="bulb green"></span>
+      <span class="bulb blue"></span>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero / Landing Section -->
+    <section id="hero" class="hero-section">
+      <div class="container hero-grid">
+        <div class="hero-content reveal">
+          <div class="festive-badge">
+            <i class="fa-solid fa-star"></i>
+            <span>Holiday Gift Exchange 2026</span>
+          </div>
+          <h1 class="hero-title">
+            Gift Each Other the Loveliest Way.<br />
+            <span class="accent-text">Exchange a Little Magic.</span>
+          </h1>
+          <p class="hero-subtitle">
+            Bring your favourite people together, make a wish, draw a name, and spread a little Christmas happiness.
+          </p>
+
+          <div class="hero-actions">
+            <button type="button" class="btn btn-primary btn-lg" id="btn-hero-create">
+              <i class="fa-solid fa-wand-magic-sparkles"></i>
+              Create a Room
+            </button>
+            <button type="button" class="btn btn-secondary btn-lg" id="btn-hero-join">
+              <i class="fa-solid fa-ticket"></i>
+              Join a Room
+            </button>
+          </div>
+
+          <p class="hero-micro-tagline">
+            <i class="fa-solid fa-holly-berry" aria-hidden="true"></i>
+            One room. Many wishes. A little Christmas magic.
+          </p>
+        </div>
+
+        <!-- Lively Festive Scene: Santa, Christmas Tree, and Snowman -->
+        <div class="hero-visual reveal">
+          <div class="gift-scene-card">
+            <div class="glow-orb orb-1" aria-hidden="true"></div>
+            <div class="glow-orb orb-2" aria-hidden="true"></div>
+            <div class="floating-ornament ornament-star"><i class="fa-solid fa-star"></i></div>
+            <div class="floating-ornament ornament-bell"><i class="fa-solid fa-bell"></i></div>
+            <div class="floating-ornament ornament-flake"><i class="fa-regular fa-snowflake"></i></div>
+
+            <div class="festive-characters" aria-hidden="true">
+              <!-- Santa Claus SVG -->
+              <svg class="char-svg char-santa" viewBox="0 0 120 150" xmlns="http://www.w3.org/2000/svg">
+                <!-- Hat -->
+                <path d="M28 52 Q60 6 95 45 L88 56 L28 56 Z" fill="#E63946"/>
+                <circle cx="96" cy="46" r="8" fill="#FFFFFF"/>
+                <rect x="24" y="48" width="68" height="12" rx="6" fill="#FFFFFF"/>
+                <!-- Face -->
+                <circle cx="58" cy="70" r="22" fill="#FFD6BA"/>
+                <!-- Eyes & Rosy Cheeks -->
+                <circle cx="50" cy="67" r="2.8" fill="#1D3557"/>
+                <circle cx="66" cy="67" r="2.8" fill="#1D3557"/>
+                <circle cx="43" cy="73" r="4" fill="#FF8FA3" opacity="0.7"/>
+                <circle cx="73" cy="73" r="4" fill="#FF8FA3" opacity="0.7"/>
+                <circle cx="58" cy="72" r="3.5" fill="#E63946"/>
+                <!-- Beard -->
+                <path d="M35 74 Q58 108 81 74 Q74 96 58 98 Q42 96 35 74 Z" fill="#FFFFFF"/>
+                <!-- Suit -->
+                <path d="M30 96 Q58 88 86 96 L92 138 L24 138 Z" fill="#E63946"/>
+                <rect x="26" y="114" width="64" height="9" fill="#1D3557"/>
+                <rect x="52" y="112" width="12" height="13" rx="2" fill="#FFD166"/>
+                <!-- Waving Hand -->
+                <circle cx="95" cy="96" r="8" fill="#FFFFFF"/>
+              </svg>
+
+              <!-- Christmas Tree SVG -->
+              <svg class="char-svg char-tree" viewBox="0 0 140 175" xmlns="http://www.w3.org/2000/svg">
+                <!-- Trunk -->
+                <rect x="58" y="138" width="24" height="28" rx="4" fill="#8D5524"/>
+                <!-- Tree Layers -->
+                <polygon points="70,22 28,74 112,74" fill="#2A9D8F"/>
+                <polygon points="70,48 20,108 120,108" fill="#1E824C"/>
+                <polygon points="70,76 12,142 128,142" fill="#146C43"/>
+                <!-- Star -->
+                <polygon class="tree-star" points="70,4 74,15 86,15 76,22 80,33 70,26 60,33 64,22 54,15 66,15" fill="#FFD166"/>
+                <!-- Ornaments -->
+                <circle class="orn-twinkle" cx="54" cy="64" r="5" fill="#E63946"/>
+                <circle class="orn-twinkle d2" cx="84" cy="66" r="5" fill="#FFD166"/>
+                <circle class="orn-twinkle d3" cx="46" cy="98" r="5.5" fill="#FF9F1C"/>
+                <circle class="orn-twinkle" cx="72" cy="92" r="5.5" fill="#4CC9F0"/>
+                <circle class="orn-twinkle d2" cx="96" cy="100" r="5.5" fill="#E63946"/>
+                <circle class="orn-twinkle d3" cx="38" cy="128" r="6" fill="#FFD166"/>
+                <circle class="orn-twinkle" cx="68" cy="126" r="6" fill="#E63946"/>
+                <circle class="orn-twinkle d2" cx="98" cy="130" r="6" fill="#4CC9F0"/>
+              </svg>
+
+              <!-- Snowman SVG -->
+              <svg class="char-svg char-snowman" viewBox="0 0 120 150" xmlns="http://www.w3.org/2000/svg">
+                <!-- Body -->
+                <circle cx="60" cy="112" r="28" fill="#FFFFFF"/>
+                <circle cx="60" cy="70" r="20" fill="#FFFFFF"/>
+                <!-- Scarf -->
+                <rect x="42" y="84" width="36" height="9" rx="4" fill="#E63946"/>
+                <path d="M68 90 L78 112 L68 114 L61 92 Z" fill="#E63946"/>
+                <!-- Top Hat -->
+                <rect x="38" y="48" width="44" height="6" rx="3" fill="#1D3557"/>
+                <rect x="46" y="24" width="28" height="25" rx="4" fill="#1D3557"/>
+                <rect x="46" y="42" width="28" height="5" fill="#E63946"/>
+                <!-- Face -->
+                <circle cx="53" cy="66" r="2.5" fill="#1D3557"/>
+                <circle cx="67" cy="66" r="2.5" fill="#1D3557"/>
+                <polygon points="60,70 76,73 60,76" fill="#FF7B00"/>
+                <!-- Buttons -->
+                <circle cx="60" cy="104" r="3" fill="#1D3557"/>
+                <circle cx="60" cy="116" r="3" fill="#1D3557"/>
+                <!-- Stick Arms -->
+                <line x1="36" y1="104" x2="14" y2="88" stroke="#8D5524" stroke-width="4" stroke-linecap="round"/>
+                <line x1="84" y1="104" x2="106" y2="88" stroke="#8D5524" stroke-width="4" stroke-linecap="round"/>
+              </svg>
+            </div>
+
+            <div class="snow-hill" aria-hidden="true"></div>
+
+            <div class="scene-caption">
+              <span class="scene-pill"><i class="fa-solid fa-tree"></i> Private Rooms</span>
+              <span class="scene-pill"><i class="fa-solid fa-heart"></i> Smart Exclusions</span>
+              <span class="scene-pill"><i class="fa-solid fa-sparkles"></i> Fair Draw</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dedicated Room Dashboard Section -->
+    <section id="room-dashboard" class="section dashboard-section hidden">
+      <div class="container">
+        <div class="dashboard-header reveal">
+          <div>
+            <span class="section-eyebrow">Active Gift Exchange</span>
+            <h2 class="section-title" id="dash-room-name">Christmas Room</h2>
+            <p class="dash-room-note" id="dash-room-note"></p>
+          </div>
+          <div class="dash-header-actions">
+            <div class="room-code-badge">
+              <span class="code-label">Room Code</span>
+              <strong id="dash-room-code">SANTA-00000</strong>
+              <button type="button" class="icon-btn" id="btn-dash-copy-code" title="Copy room code">
+                <i class="fa-regular fa-copy"></i>
+              </button>
+            </div>
+            <button type="button" class="btn btn-outline-sm" id="btn-switch-room">Switch / Leave View</button>
+          </div>
+        </div>
+
+        <!-- Room Meta Info Strip -->
+        <div class="dash-meta-grid reveal">
+          <div class="meta-card">
+            <i class="fa-solid fa-coins"></i>
+            <div>
+              <span class="meta-label">Gift Budget</span>
+              <strong id="dash-budget">$50</strong>
+            </div>
+          </div>
+          <div class="meta-card">
+            <i class="fa-regular fa-calendar-check"></i>
+            <div>
+              <span class="meta-label">Reveal Date</span>
+              <strong id="dash-reveal-date">Dec 25, 2026</strong>
+            </div>
+          </div>
+          <div class="meta-card">
+            <i class="fa-solid fa-users"></i>
+            <div>
+              <span class="meta-label">Participants</span>
+              <strong id="dash-participant-count">1</strong>
+            </div>
+          </div>
+          <div class="meta-card">
+            <i class="fa-solid fa-wand-sparkles"></i>
+            <div>
+              <span class="meta-label">Draw Status</span>
+              <strong id="dash-draw-status">Waiting for Participants</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Draw Reveal Banner -->
+        <div id="draw-result-banner" class="draw-result-banner hidden reveal">
+          <div class="draw-result-content">
+            <span class="draw-badge"><i class="fa-solid fa-gift"></i> Your Secret Santa Assignment</span>
+            <h3>You are gifting <span id="assigned-recipient-name" class="accent-text">...</span>!</h3>
+            <p>Keep it a secret until <span id="assigned-reveal-date">December 25, 2026</span>. Check their wishlist and delivery details below.</p>
+          </div>
+          <button type="button" class="btn btn-gold" id="btn-view-recipient-wishlist">
+            <i class="fa-solid fa-list-check"></i> View Wishlist &amp; Location
+          </button>
+        </div>
+
+        <!-- Main Dashboard Grid -->
+        <div class="dash-main-grid">
+          <!-- Participants List Card -->
+          <div class="dash-card reveal">
+            <div class="dash-card-header">
+              <h3><i class="fa-solid fa-people-group"></i> Participants &amp; Readiness</h3>
+              <span class="pill-note" id="dash-readiness-summary">0/1 Ready</span>
+            </div>
+            <ul class="participant-list" id="dash-participant-list"></ul>
+            <div class="dash-card-footer">
+              <a href="#wishlist" class="btn btn-outline-sm">
+                <i class="fa-solid fa-gift"></i> Update My Wishlist
+              </a>
+            </div>
+          </div>
+
+          <!-- Exclusions & Organizer Controls Column -->
+          <div class="dash-side-stack">
+            <!-- Exclusion Settings Card -->
+            <div class="dash-card reveal">
+              <div class="dash-card-header">
+                <h3><i class="fa-solid fa-user-shield"></i> My Gift Exclusions</h3>
+                <span class="pill-note" id="exclusion-count-badge">0 Selected</span>
+              </div>
+              <p class="card-helper-text">
+                Select anyone you do <strong>not</strong> want to be assigned to gift. Exclusions are directional (excluding someone does not prevent them from gifting you).
+              </p>
+              <div id="exclusions-list" class="exclusions-list"></div>
+              <button type="button" class="btn btn-secondary btn-full" id="btn-save-exclusions">
+                Save My Exclusions
+              </button>
+            </div>
+
+            <!-- Organizer Controls Card -->
+            <div class="dash-card organizer-card hidden reveal" id="organizer-controls-card">
+              <div class="dash-card-header">
+                <h3><i class="fa-solid fa-crown"></i> Organizer Controls</h3>
+              </div>
+              <p class="card-helper-text">
+                Start the draw once everyone has joined, completed at least 4 wishlist items, and finalized their exclusions.
+              </p>
+              <label class="checkbox-confirm">
+                <input type="checkbox" id="organizer-ready-check" />
+                <span>I confirm everyone has joined and is ready for the draw.</span>
+              </label>
+              <div id="draw-validation-msg" class="inline-alert hidden"></div>
+              <button type="button" class="btn btn-primary btn-full" id="btn-start-draw">
+                <i class="fa-solid fa-sparkles"></i> Start Secret Santa Draw
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- How It Works Section -->
+    <section id="how-it-works" class="section section-alt">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-eyebrow">Simple &amp; Festive</span>
+          <h2 class="section-title">Three Steps to Christmas Magic</h2>
+          <p class="section-subtitle">
+            From gathering your favourite people to unwrapping the surprise, everything stays effortless and joyful.
+          </p>
+        </div>
+
+        <div class="steps-grid">
+          <article class="step-card reveal">
+            <div class="step-number">STEP 01</div>
+            <div class="step-icon-wrap">
+              <i class="fa-solid fa-house-chimney-window"></i>
+            </div>
+            <h3>Create or Join a Room</h3>
+            <p>
+              Start your own Secret Santa room or join your friend's room using an invitation code.
+            </p>
+          </article>
+
+          <article class="step-card reveal">
+            <div class="step-number">STEP 02</div>
+            <div class="step-icon-wrap">
+              <i class="fa-solid fa-envelope-open-text"></i>
+            </div>
+            <h3>Invite Your Friends</h3>
+            <p>
+              Share your unique room code, complete your wishlist, and get everyone ready for the exchange.
+            </p>
+          </article>
+
+          <article class="step-card reveal">
+            <div class="step-number">STEP 03</div>
+            <div class="step-icon-wrap">
+              <i class="fa-solid fa-gifts"></i>
+            </div>
+            <h3>Draw Your Secret Santa</h3>
+            <p>
+              Once everyone is ready, the organizer starts the draw. Discover the person you're gifting and prepare a surprise!
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Wishlist Section -->
+    <section id="wishlist" class="section">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-eyebrow">10 Gift Boxes</span>
+          <h2 class="section-title">Every Wish Deserves a Little Magic</h2>
+          <p class="section-subtitle">
+            Click any gift box below to add a wish. Fill at least <strong>4 out of 10</strong> boxes to be ready for the Secret Santa draw.
+          </p>
+        </div>
+
+        <div class="wishlist-status-bar reveal">
+          <div class="wishlist-progress-info">
+            <span class="progress-title" id="wishlist-progress-text">Your Wishlist: 0/10 Gifts Filled</span>
+            <span class="wishlist-complete-badge hidden" id="wishlist-complete-badge">
+              <i class="fa-solid fa-circle-check"></i> Wishlist Completed
+            </span>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="wishlist-progress-fill" style="width: 0%;"></div>
+          </div>
+          <div class="wishlist-actions-row">
+            <p id="wishlist-validation-msg" class="wishlist-validation-msg"></p>
+            <button type="button" class="btn btn-primary" id="btn-complete-wishlist">
+              <i class="fa-solid fa-check"></i> Mark Wishlist Complete
+            </button>
+          </div>
+        </div>
+
+        <div class="wishlist-grid reveal" id="wishlist-grid"></div>
+      </div>
+    </section>
+
+    <!-- FAQ / Queries Section -->
+    <section id="queries" class="section section-alt">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-eyebrow">Questions &amp; Answers</span>
+          <h2 class="section-title">Curious About the Christmas Magic?</h2>
+          <p class="section-subtitle">
+            Everything you need to know about hosting rooms, wishlists, exclusions, and the draw.
+          </p>
+        </div>
+
+        <div class="faq-list reveal" id="faq-list">
+          <div class="faq-item">
+            <button type="button" class="faq-question" aria-expanded="false">
+              <span>How does the Secret Santa draw work?</span>
+              <i class="fa-solid fa-chevron-down"></i>
+            </button>
+            <div class="faq-answer">
+              <p>The organizer creates a room and shares its unique invitation code. Friends join, complete their wishlists, and set their exclusions. Once everyone is ready, the organizer starts the draw. Each participant receives one person to gift.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-question" aria-expanded="false">
+              <span>Can I keep my wishlist private?</span>
+              <i class="fa-solid fa-chevron-down"></i>
+            </button>
+            <div class="faq-answer">
+              <p>Yes! Your wishlist is visible only to the relevant participants according to the application's privacy rules. Your Secret Santa should be able to see the wishlist they need to shop for, without revealing your assigned giver.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-question" aria-expanded="false">
+              <span>Can I participate without creating a room?</span>
+              <i class="fa-solid fa-chevron-down"></i>
+            </button>
+            <div class="faq-answer">
+              <p>Absolutely! You can join an existing room using your friend's invitation code.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-question" aria-expanded="false">
+              <span>Can I change my wishlist?</span>
+              <i class="fa-solid fa-chevron-down"></i>
+            </button>
+            <div class="faq-answer">
+              <p>Yes, you can update your wishlist before the organizer starts the draw.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-question" aria-expanded="false">
+              <span>What happens if my exclusions make the draw impossible?</span>
+              <i class="fa-solid fa-chevron-down"></i>
+            </button>
+            <div class="faq-answer">
+              <p>The application will notify the organizer and ask participants to review their exclusions before trying again.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-question" aria-expanded="false">
+              <span>Can I change my assigned person?</span>
+              <i class="fa-solid fa-chevron-down"></i>
+            </button>
+            <div class="faq-answer">
+              <p>No. The draw is designed to be fair and randomized. Contact the organizer if there is a genuine issue.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-question" aria-expanded="false">
+              <span>Is there a gift budget?</span>
+              <i class="fa-solid fa-chevron-down"></i>
+            </button>
+            <div class="faq-answer">
+              <p>Yes! The organizer sets the gift budget while creating the room.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-question" aria-expanded="false">
+              <span>When will I discover my Secret Santa assignment?</span>
+              <i class="fa-solid fa-chevron-down"></i>
+            </button>
+            <div class="faq-answer">
+              <p>Once the organizer starts the draw, you can reveal the person you are gifting.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="contact-card reveal">
+          <div class="contact-icon"><i class="fa-regular fa-envelope"></i></div>
+          <div>
+            <h3>Still have a festive question?</h3>
+            <p>
+              Our elves are always happy to help. Reach out anytime at
+              <a href="mailto:support@secretsanta-magic.example" class="contact-link">support@secretsanta-magic.example</a>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a href="#hero" class="nav-brand footer-logo">
+          <span class="brand-icon"><i class="fa-solid fa-gift"></i></span>
+          <span class="brand-name">Secret Santa</span>
+        </a>
+        <p class="footer-tagline">One room. Many wishes. A little Christmas magic.</p>
+      </div>
+
+      <div class="footer-links">
+        <h4>Quick Links</h4>
+        <ul>
+          <li><a href="#how-it-works">How It Works</a></li>
+          <li><a href="#wishlist">Wishlist</a></li>
+          <li><a href="#queries">FAQs</a></li>
+          <li><button type="button" class="footer-link-btn" id="btn-footer-register">Register</button></li>
+        </ul>
+      </div>
+
+      <div class="footer-meta">
+        <p>&copy; 2026 Secret Santa. All rights reserved.</p>
+        <p class="footer-love">Made with love and a little Christmas magic. <i class="fa-solid fa-sparkles"></i></p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Permanent Floating Christmas Countdown Widget (Bottom-Left) -->
+  <aside class="countdown-widget" id="countdown-widget" aria-label="Christmas Countdown">
+    <div class="countdown-header">
+      <span class="countdown-icon" aria-hidden="true"><i class="fa-solid fa-tree"></i></span>
+      <div>
+        <div class="countdown-month">December — The Month of Gifting</div>
+        <div class="countdown-sub" id="countdown-sub">Christmas is coming!</div>
+      </div>
+    </div>
+    <div class="countdown-timer" id="countdown-timer">
+      <div class="time-unit">
+        <span class="time-value" id="cd-days">00</span>
+        <span class="time-label">Days</span>
+      </div>
+      <span class="time-sep">:</span>
+      <div class="time-unit">
+        <span class="time-value" id="cd-hours">00</span>
+        <span class="time-label">Hrs</span>
+      </div>
+      <span class="time-sep">:</span>
+      <div class="time-unit">
+        <span class="time-value" id="cd-minutes">00</span>
+        <span class="time-label">Min</span>
+      </div>
+      <span class="time-sep">:</span>
+      <div class="time-unit">
+        <span class="time-value" id="cd-seconds">00</span>
+        <span class="time-label">Sec</span>
+      </div>
+    </div>
+    <div class="countdown-arrived hidden" id="countdown-arrived">
+      <i class="fa-solid fa-gifts"></i> Merry Christmas! May your day sparkle with joy.
+    </div>
+  </aside>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Modal: Register -->
+  <div class="modal-overlay hidden" id="modal-register" role="dialog" aria-modal="true" aria-labelledby="register-title">
+    <div class="modal-card">
+      <button type="button" class="modal-close" data-close-modal="modal-register" aria-label="Close modal">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="modal-header">
+        <span class="modal-eyebrow">Join the Celebration</span>
+        <h3 id="register-title">Create Your Account</h3>
+      </div>
+      <form id="form-register" novalidate>
+        <div class="form-group">
+          <label for="reg-name">Full Name</label>
+          <input type="text" id="reg-name" placeholder="e.g., Clara Bennett" required />
+        </div>
+        <div class="form-group">
+          <label for="reg-email">Email Address</label>
+          <input type="email" id="reg-email" placeholder="clara@example.com" required />
+        </div>
+        <div class="form-group">
+          <label for="reg-password">Password</label>
+          <input type="password" id="reg-password" placeholder="Min 8 chars, 1 uppercase, 1 number" required />
+        </div>
+        <div class="form-group">
+          <label for="reg-confirm">Confirm Password</label>
+          <input type="password" id="reg-confirm" placeholder="Re-enter your password" required />
+        </div>
+        <div class="form-error hidden" id="reg-error"></div>
+        <button type="submit" class="btn btn-primary btn-full">Register &amp; Sign In</button>
+        <p class="modal-switch">
+          Already have an account?
+          <button type="button" class="text-link" id="switch-to-signin">Sign In</button>
+        </p>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Sign In -->
+  <div class="modal-overlay hidden" id="modal-signin" role="dialog" aria-modal="true" aria-labelledby="signin-title">
+    <div class="modal-card">
+      <button type="button" class="modal-close" data-close-modal="modal-signin" aria-label="Close modal">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="modal-header">
+        <span class="modal-eyebrow">Welcome Back</span>
+        <h3 id="signin-title">Sign In to Secret Santa</h3>
+      </div>
+      <form id="form-signin" novalidate>
+        <div class="form-group">
+          <label for="signin-email">Email Address</label>
+          <input type="email" id="signin-email" placeholder="clara@example.com" required />
+        </div>
+        <div class="form-group">
+          <label for="signin-password">Password</label>
+          <input type="password" id="signin-password" placeholder="Enter your password" required />
+        </div>
+        <div class="form-error hidden" id="signin-error"></div>
+        <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+        <p class="modal-switch">
+          New to Secret Santa?
+          <button type="button" class="text-link" id="switch-to-register">Create an account</button>
+        </p>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Create Room -->
+  <div class="modal-overlay hidden" id="modal-create-room" role="dialog" aria-modal="true" aria-labelledby="create-room-title">
+    <div class="modal-card modal-lg">
+      <button type="button" class="modal-close" data-close-modal="modal-create-room" aria-label="Close modal">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="modal-header">
+        <span class="modal-eyebrow">Host a Gift Exchange</span>
+        <h3 id="create-room-title">Create Your Secret Santa Room</h3>
+      </div>
+      <form id="form-create-room" novalidate>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="room-name">Room Name *</label>
+            <input type="text" id="room-name" placeholder="e.g., Cozy Family Christmas 2026" required />
+          </div>
+          <div class="form-group">
+            <label for="room-organizer">Organizer Name *</label>
+            <input type="text" id="room-organizer" placeholder="Your name" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="room-organizer-city">Your City *</label>
+            <input type="text" id="room-organizer-city" placeholder="e.g., Hyderabad" required />
+          </div>
+          <div class="form-group">
+            <label for="room-organizer-address">Your Address (Optional)</label>
+            <input type="text" id="room-organizer-address" placeholder="Street, apartment, postal code" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="room-budget">Gift Budget *</label>
+            <input type="number" id="room-budget" min="1" step="1" placeholder="e.g., 50" required />
+          </div>
+          <div class="form-group">
+            <label for="room-currency">Currency *</label>
+            <select id="room-currency" required>
+              <option value="USD" selected>USD ($)</option>
+              <option value="INR">INR (₹)</option>
+              <option value="EUR">EUR (€)</option>
+              <option value="GBP">GBP (£)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="room-reveal-date">Reveal Date *</label>
+          <input type="date" id="room-reveal-date" value="2026-12-25" required />
+        </div>
+        <div class="form-group">
+          <label for="room-note">Optional Room Note</label>
+          <textarea id="room-note" rows="2" placeholder="Share a warm note, theme, or delivery instructions..."></textarea>
+        </div>
+        <div class="form-error hidden" id="create-room-error"></div>
+        <button type="submit" class="btn btn-primary btn-full">
+          <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Room Code
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Room Created Success -->
+  <div class="modal-overlay hidden" id="modal-room-success" role="dialog" aria-modal="true" aria-labelledby="room-success-title">
+    <div class="modal-card text-center">
+      <button type="button" class="modal-close" data-close-modal="modal-room-success" aria-label="Close modal">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="success-icon-circle"><i class="fa-solid fa-gift"></i></div>
+      <h3 id="room-success-title">Your Room Is Ready!</h3>
+      <p class="modal-desc">Share this unique invitation code with your friends and family so they can join the exchange.</p>
+      <div class="generated-code-box" id="generated-room-code">SANTA-X7K92</div>
+      <div class="modal-action-row">
+        <button type="button" class="btn btn-secondary" id="btn-copy-generated-code">
+          <i class="fa-regular fa-copy"></i> Copy Code
+        </button>
+        <button type="button" class="btn btn-gold" id="btn-share-invitation">
+          <i class="fa-solid fa-share-nodes"></i> Share Invitation
+        </button>
+      </div>
+      <button type="button" class="btn btn-primary btn-full mt-1" id="btn-go-to-dashboard">
+        Open Room Dashboard
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal: Join Room (City Mandatory, Address Optional) -->
+  <div class="modal-overlay hidden" id="modal-join-room" role="dialog" aria-modal="true" aria-labelledby="join-room-title">
+    <div class="modal-card">
+      <button type="button" class="modal-close" data-close-modal="modal-join-room" aria-label="Close modal">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="modal-header">
+        <span class="modal-eyebrow">Enter Invitation Code</span>
+        <h3 id="join-room-title">Join the Christmas Celebration</h3>
+      </div>
+      <form id="form-join-room" novalidate>
+        <div class="form-group">
+          <label for="join-code">Invitation / Room Code *</label>
+          <input type="text" id="join-code" placeholder="e.g., SANTA-X7K92" required />
+        </div>
+        <div class="form-group">
+          <label for="join-name">Participant Name *</label>
+          <input type="text" id="join-name" placeholder="How friends know you" required />
+        </div>
+        <div class="form-group">
+          <label for="join-city">City *</label>
+          <input type="text" id="join-city" placeholder="e.g., Hyderabad" required />
+        </div>
+        <div class="form-group">
+          <label for="join-address">Delivery Address (Optional)</label>
+          <textarea id="join-address" rows="2" placeholder="Street, apartment, landmark, postal code (shared only with your Secret Santa)"></textarea>
+        </div>
+        <div class="form-error hidden" id="join-room-error"></div>
+        <button type="submit" class="btn btn-primary btn-full">
+          <i class="fa-solid fa-sleigh"></i> Join Room
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Wishlist Item -->
+  <div class="modal-overlay hidden" id="modal-wishlist-item" role="dialog" aria-modal="true" aria-labelledby="wishlist-modal-title">
+    <div class="modal-card">
+      <button type="button" class="modal-close" data-close-modal="modal-wishlist-item" aria-label="Close modal">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="modal-header">
+        <span class="modal-eyebrow" id="wishlist-box-label">Gift Box #1</span>
+        <h3 id="wishlist-modal-title">Add a Christmas Wish</h3>
+      </div>
+      <form id="form-wishlist-item" novalidate>
+        <input type="hidden" id="wish-slot-index" />
+        <div class="form-group">
+          <label for="wish-name">Gift Name *</label>
+          <input type="text" id="wish-name" placeholder="e.g., Ceramic Pour-Over Coffee Set" required />
+        </div>
+        <div class="form-group">
+          <label for="wish-desc">Description</label>
+          <textarea id="wish-desc" rows="3" placeholder="Preferred color, size, or a little note for your Secret Santa..."></textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="wish-price">Estimated Price (Optional)</label>
+            <input type="text" id="wish-price" placeholder="e.g., $35" />
+          </div>
+          <div class="form-group">
+            <label for="wish-url">Product / Image URL (Optional)</label>
+            <input type="url" id="wish-url" placeholder="https://..." />
+          </div>
+        </div>
+        <div class="form-error hidden" id="wish-error"></div>
+        <div class="modal-action-row">
+          <button type="button" class="btn btn-danger hidden" id="btn-delete-wish">
+            <i class="fa-regular fa-trash-can"></i> Delete
+          </button>
+          <button type="submit" class="btn btn-primary flex-1">Save Wish</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Recipient Wishlist & Location Viewer -->
+  <div class="modal-overlay hidden" id="modal-recipient-wishlist" role="dialog" aria-modal="true" aria-labelledby="recipient-wl-title">
+    <div class="modal-card modal-lg">
+      <button type="button" class="modal-close" data-close-modal="modal-recipient-wishlist" aria-label="Close modal">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="modal-header">
+        <span class="modal-eyebrow">Secret Santa Shopping List</span>
+        <h3 id="recipient-wl-title">Recipient's Wishlist</h3>
+      </div>
+      <div id="recipient-shipping-card" class="recipient-shipping-card"></div>
+      <div id="recipient-wishlist-items" class="recipient-wishlist-items"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Festive Draw Animation Overlay -->
+  <div class="modal-overlay hidden" id="modal-draw-reveal" role="dialog" aria-modal="true" aria-labelledby="draw-reveal-title">
+    <div class="modal-card text-center">
+      <div class="draw-spinner-wrap" id="draw-animating-state">
+        <div class="festive-spinner"><i class="fa-solid fa-snowflake"></i></div>
+        <h3 id="draw-reveal-title">Drawing Names with Christmas Magic...</h3>
+        <p class="modal-desc">Matching everyone fairly while respecting all exclusions.</p>
+      </div>
+      <div class="draw-complete-state hidden" id="draw-complete-state">
+        <div class="success-icon-circle"><i class="fa-solid fa-sparkles"></i></div>
+        <h3>The Draw Is Complete!</h3>
+        <p class="modal-desc">You have been secretly assigned to gift:</p>
+        <div class="revealed-name-card" id="modal-revealed-name">Friend Name</div>
+        <button type="button" class="btn btn-primary btn-full mt-1" data-close-modal="modal-draw-reveal">
+          Return to Dashboard
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JavaScript -->
+  <script src="app.js"></script>
+</body>
+</html>

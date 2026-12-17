@@ -1,0 +1,1343 @@
+/* ==========================================================================
+   Secret Santa — Vibrant & Playful Christmas Stylesheet
+   ========================================================================== */
+
+:root {
+  --green-deep: #0F5132;
+  --green-vibrant: #1B8A5A;
+  --red-vibrant: #E63946;
+  --red-dark: #C1121F;
+  --gold: #FFD166;
+  --gold-bright: #FFB703;
+  --sky-night: #122C4F;
+  --snow-bg: #F3FAFF;
+  --cream-warm: #FFFDF7;
+  --mint-soft: #E9F7EF;
+  --white: #FFFFFF;
+  --text-main: #183028;
+  --text-muted: #4C665E;
+  --border-soft: rgba(15, 81, 50, 0.14);
+  --shadow-sm: 0 6px 16px rgba(18, 44, 79, 0.08);
+  --shadow-md: 0 14px 32px rgba(18, 44, 79, 0.13);
+  --shadow-lg: 0 22px 50px rgba(18, 44, 79, 0.2);
+  --radius-sm: 12px;
+  --radius-md: 20px;
+  --radius-lg: 28px;
+  --transition: 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-size: 16px;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: radial-gradient(circle at top right, #fff3e6 0%, var(--snow-bg) 45%, #eaf4ff 100%);
+  color: var(--text-main);
+  line-height: 1.65;
+  overflow-x: hidden;
+}
+
+h1, h2, h3, h4 {
+  font-family: 'Fredoka', 'Plus Jakarta Sans', sans-serif;
+  color: var(--green-deep);
+  line-height: 1.2;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+ul {
+  list-style: none;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  font-size: 1rem;
+}
+
+.hidden { display: none !important; }
+.text-center { text-align: center; }
+.mt-1 { margin-top: 1rem; }
+.flex-1 { flex: 1; }
+
+.container {
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+/* Lively Snowfall Canvas */
+#snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 50;
+}
+
+main, header, footer {
+  position: relative;
+  z-index: 10;
+}
+
+/* ==========================================================================
+   Buttons (Bouncy & Vibrant)
+   ========================================================================== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 0.78rem 1.5rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.96rem;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform var(--transition), background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.btn:hover {
+  transform: translateY(-3px) scale(1.03);
+}
+
+.btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.btn-lg {
+  padding: 1rem 2rem;
+  font-size: 1.04rem;
+}
+
+.btn-full { width: 100%; }
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--red-vibrant), var(--red-dark));
+  color: var(--white);
+  box-shadow: 0 10px 22px rgba(230, 57, 70, 0.32);
+}
+
+.btn-primary:hover {
+  box-shadow: 0 14px 28px rgba(230, 57, 70, 0.42);
+}
+
+.btn-secondary {
+  background: linear-gradient(135deg, var(--green-vibrant), var(--green-deep));
+  color: var(--white);
+  box-shadow: 0 10px 22px rgba(27, 138, 90, 0.28);
+}
+
+.btn-gold {
+  background: linear-gradient(135deg, var(--gold), var(--gold-bright));
+  color: var(--green-deep);
+  box-shadow: 0 8px 20px rgba(255, 183, 3, 0.35);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--green-deep);
+}
+
+.btn-ghost:hover {
+  background-color: rgba(27, 138, 90, 0.1);
+}
+
+.btn-outline-sm {
+  padding: 0.5rem 1.1rem;
+  font-size: 0.88rem;
+  background: var(--white);
+  border-color: var(--border-soft);
+  color: var(--green-deep);
+}
+
+.btn-outline-sm:hover {
+  border-color: var(--green-vibrant);
+  background-color: var(--mint-soft);
+}
+
+.btn-danger {
+  background-color: #ffe3e6;
+  color: var(--red-dark);
+}
+
+.btn-danger:hover {
+  background-color: var(--red-vibrant);
+  color: var(--white);
+}
+
+.icon-btn {
+  background: rgba(27, 138, 90, 0.12);
+  border: none;
+  color: var(--green-deep);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--transition), background-color 0.2s ease;
+}
+
+.icon-btn:hover {
+  background-color: var(--red-vibrant);
+  color: var(--white);
+  transform: rotate(8deg) scale(1.08);
+}
+
+/* ==========================================================================
+   Navigation Bar & Twinkling Fairy Lights
+   ========================================================================== */
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background-color: rgba(255, 253, 247, 0.94);
+  backdrop-filter: blur(12px);
+  border-bottom: 2px solid rgba(255, 183, 3, 0.35);
+}
+
+.nav-container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 76px;
+}
+
+.nav-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.brand-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--red-vibrant), var(--red-dark));
+  color: var(--gold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  box-shadow: 0 6px 14px rgba(230, 57, 70, 0.3);
+  transform: rotate(-6deg);
+}
+
+.brand-name {
+  font-family: 'Mountains of Christmas', cursive;
+  font-size: 1.85rem;
+  font-weight: 700;
+  color: var(--red-dark);
+  letter-spacing: 0.02em;
+}
+
+.nav-menu {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 1.6rem;
+}
+
+.nav-link {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--text-main);
+  transition: color 0.2s ease;
+}
+
+.nav-link:hover {
+  color: var(--red-vibrant);
+}
+
+.nav-link-highlight {
+  color: var(--red-vibrant);
+  font-weight: 700;
+}
+
+.nav-auth {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.95rem;
+  border-radius: 999px;
+  background-color: var(--mint-soft);
+  border: 1.5px solid rgba(27, 138, 90, 0.25);
+  color: var(--green-deep);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.nav-toggle {
+  display: none;
+  background: var(--white);
+  border: 1.5px solid var(--border-soft);
+  color: var(--green-deep);
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+/* Fairy Lights Strip */
+.fairy-lights {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  height: 16px;
+  background: linear-gradient(90deg, var(--green-deep), var(--green-vibrant), var(--green-deep));
+  padding: 0 1rem;
+  overflow: hidden;
+}
+
+.bulb {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  animation: twinkleBulb 1.8s infinite alternate;
+}
+
+.bulb.red { background: #ff4d5a; box-shadow: 0 0 10px #ff4d5a; }
+.bulb.gold { background: #ffd166; box-shadow: 0 0 10px #ffd166; animation-delay: 0.4s; }
+.bulb.green { background: #52e597; box-shadow: 0 0 10px #52e597; animation-delay: 0.8s; }
+.bulb.blue { background: #4cc9f0; box-shadow: 0 0 10px #4cc9f0; animation-delay: 1.2s; }
+
+@keyframes twinkleBulb {
+  0% { opacity: 0.45; transform: scale(0.85); }
+  100% { opacity: 1; transform: scale(1.2); }
+}
+
+/* ==========================================================================
+   Hero Section & Animated Santa / Tree / Snowman
+   ========================================================================== */
+.hero-section {
+  min-height: calc(100vh - 92px);
+  display: flex;
+  align-items: center;
+  padding: 3.5rem 0 4.5rem;
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 3rem;
+  align-items: center;
+}
+
+.festive-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1.1rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fff1cc, #ffe08a);
+  color: var(--red-dark);
+  font-size: 0.88rem;
+  font-weight: 700;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 4px 12px rgba(255, 183, 3, 0.25);
+}
+
+.hero-title {
+  font-family: 'Mountains of Christmas', cursive;
+  font-size: clamp(2.8rem, 5vw, 4.2rem);
+  font-weight: 700;
+  color: var(--green-deep);
+  margin-bottom: 1.15rem;
+  line-height: 1.12;
+}
+
+.accent-text {
+  color: var(--red-vibrant);
+}
+
+.hero-subtitle {
+  font-size: 1.1rem;
+  color: var(--text-muted);
+  max-width: 520px;
+  margin-bottom: 2rem;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.hero-micro-tagline {
+  font-size: 0.95rem;
+  color: var(--green-deep);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hero-micro-tagline i { color: var(--red-vibrant); }
+
+/* Festive Winter Wonderland Card */
+.gift-scene-card {
+  position: relative;
+  background: linear-gradient(180deg, #102a4c 0%, #1d4e78 65%, #2a6f97 100%);
+  border-radius: var(--radius-lg);
+  padding: 2.4rem 1.5rem 1.8rem;
+  color: var(--white);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  border: 3px solid var(--gold);
+}
+
+.glow-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(40px);
+  opacity: 0.45;
+}
+
+.orb-1 { width: 170px; height: 170px; background: var(--gold); top: -40px; right: -20px; }
+.orb-2 { width: 160px; height: 160px; background: #4cc9f0; bottom: 20px; left: -30px; }
+
+.floating-ornament {
+  position: absolute;
+  color: var(--gold);
+  animation: floatGentle 3.5s ease-in-out infinite;
+  z-index: 3;
+}
+
+.ornament-star { top: 18px; left: 24px; font-size: 1.35rem; }
+.ornament-bell { top: 22px; right: 26px; font-size: 1.3rem; animation-delay: 0.8s; }
+.ornament-flake { top: 68px; right: 48px; font-size: 1.2rem; color: #bde0fe; animation-delay: 1.6s; }
+
+@keyframes floatGentle {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-9px) rotate(8deg); }
+}
+
+.festive-characters {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  margin-bottom: 1.2rem;
+}
+
+.char-svg {
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.25));
+}
+
+.char-santa {
+  width: 122px;
+  animation: santaBob 2.6s ease-in-out infinite;
+}
+
+.char-tree {
+  width: 150px;
+}
+
+.char-snowman {
+  width: 118px;
+  animation: snowmanSway 3.2s ease-in-out infinite;
+}
+
+@keyframes santaBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+
+@keyframes snowmanSway {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+
+.orn-twinkle {
+  animation: twinkleBulb 1.5s infinite alternate;
+}
+.orn-twinkle.d2 { animation-delay: 0.5s; }
+.orn-twinkle.d3 { animation-delay: 1s; }
+
+.snow-hill {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: 42px;
+  height: 55px;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 50% 50% 0 0;
+  z-index: 2;
+}
+
+.scene-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+  position: relative;
+  z-index: 4;
+  background: var(--green-deep);
+  margin: 0 -1.5rem -1.8rem;
+  padding: 1rem 1rem;
+  border-top: 2px solid var(--gold);
+}
+
+.scene-pill {
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.38rem 0.9rem;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.14);
+  color: var(--white);
+}
+
+.scene-pill i { color: var(--gold); margin-right: 0.35rem; }
+
+/* ==========================================================================
+   Shared Sections
+   ========================================================================== */
+.section {
+  padding: 5rem 0;
+}
+
+.section-alt {
+  background: linear-gradient(180deg, #fff5eb 0%, #f0faf4 100%);
+}
+
+.section-header {
+  text-align: center;
+  max-width: 660px;
+  margin: 0 auto 3rem;
+}
+
+.section-eyebrow {
+  display: inline-block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--red-vibrant);
+  background: #ffe5e8;
+  padding: 0.3rem 0.85rem;
+  border-radius: 999px;
+  margin-bottom: 0.75rem;
+}
+
+.section-title {
+  font-family: 'Mountains of Christmas', cursive;
+  font-size: clamp(2.2rem, 3.8vw, 3.1rem);
+  margin-bottom: 0.75rem;
+}
+
+.section-subtitle {
+  color: var(--text-muted);
+  font-size: 1.02rem;
+}
+
+/* ==========================================================================
+   Room Dashboard
+   ========================================================================== */
+.dashboard-section {
+  background: linear-gradient(180deg, #e8f8f0 0%, #fff7eb 100%);
+  border-top: 3px dashed var(--red-vibrant);
+  border-bottom: 3px dashed var(--green-vibrant);
+}
+
+.dashboard-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.dash-room-note {
+  color: var(--text-muted);
+  margin-top: 0.4rem;
+  max-width: 600px;
+}
+
+.dash-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.room-code-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  background-color: var(--white);
+  padding: 0.5rem 0.75rem 0.5rem 1.1rem;
+  border-radius: 999px;
+  border: 2px solid var(--gold);
+  box-shadow: var(--shadow-sm);
+}
+
+.code-label {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.dash-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.2rem;
+  margin-bottom: 2rem;
+}
+
+.meta-card {
+  background-color: var(--white);
+  border-radius: var(--radius-md);
+  padding: 1.2rem 1.4rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  box-shadow: var(--shadow-sm);
+  border: 2px solid rgba(27, 138, 90, 0.12);
+}
+
+.meta-card i {
+  font-size: 1.35rem;
+  color: var(--red-vibrant);
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background-color: #ffe8ea;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.meta-label { display: block; font-size: 0.8rem; color: var(--text-muted); }
+
+.draw-result-banner {
+  background: linear-gradient(135deg, var(--green-deep), var(--green-vibrant));
+  color: var(--white);
+  border-radius: var(--radius-lg);
+  padding: 1.8rem 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+  border: 3px solid var(--gold);
+  box-shadow: var(--shadow-md);
+}
+
+.draw-result-banner h3 {
+  color: var(--white);
+  font-size: 1.7rem;
+  margin: 0.35rem 0;
+}
+
+.draw-result-banner .accent-text { color: var(--gold); }
+
+.draw-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.dash-main-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 1.6rem;
+  align-items: start;
+}
+
+.dash-side-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.6rem;
+}
+
+.dash-card {
+  background-color: var(--white);
+  border-radius: var(--radius-md);
+  padding: 1.6rem;
+  box-shadow: var(--shadow-sm);
+  border: 2px solid var(--border-soft);
+}
+
+.dash-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.1rem;
+}
+
+.dash-card-header h3 {
+  font-size: 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.dash-card-header i { color: var(--red-vibrant); }
+
+.pill-note {
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  background-color: #fff1cc;
+  color: var(--green-deep);
+}
+
+.card-helper-text {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  margin-bottom: 1rem;
+}
+
+.participant-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.participant-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--snow-bg);
+  border: 1.5px solid var(--border-soft);
+}
+
+.participant-info { display: flex; flex-direction: column; gap: 0.2rem; }
+.participant-name-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-weight: 700; }
+.participant-city { font-size: 0.82rem; color: var(--text-muted); display: inline-flex; align-items: center; gap: 0.35rem; }
+.participant-city i { color: var(--red-vibrant); }
+
+.role-tag {
+  font-size: 0.72rem;
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
+  background-color: var(--gold);
+  color: var(--green-deep);
+  font-weight: 700;
+}
+
+.status-badge { font-size: 0.78rem; font-weight: 700; padding: 0.3rem 0.8rem; border-radius: 999px; }
+.status-joined { background-color: #e6eef5; color: #36506b; }
+.status-pending { background-color: #fff0c2; color: #8c5a00; }
+.status-completed { background-color: #d7f5e6; color: #0f5132; }
+.status-ready { background-color: var(--green-vibrant); color: var(--white); }
+
+.dash-card-footer {
+  margin-top: 1.2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-soft);
+}
+
+.exclusions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-bottom: 1.1rem;
+}
+
+.exclusion-option {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--snow-bg);
+  cursor: pointer;
+  font-size: 0.92rem;
+  border: 1.5px solid transparent;
+  transition: border-color 0.2s ease;
+}
+
+.exclusion-option:hover { border-color: var(--red-vibrant); }
+
+.checkbox-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  font-size: 0.9rem;
+  margin-bottom: 1rem;
+  cursor: pointer;
+}
+
+.inline-alert {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  margin-bottom: 1rem;
+  background-color: #ffe3e6;
+  color: var(--red-dark);
+  border: 1.5px solid rgba(230, 57, 70, 0.3);
+}
+
+/* ==========================================================================
+   How It Works
+   ========================================================================== */
+.steps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.8rem;
+}
+
+.step-card {
+  background-color: var(--white);
+  border-radius: var(--radius-lg);
+  padding: 2.2rem 1.8rem;
+  box-shadow: var(--shadow-sm);
+  border: 2px solid rgba(255, 183, 3, 0.35);
+  transition: transform var(--transition), box-shadow 0.25s ease;
+  text-align: center;
+}
+
+.step-card:hover {
+  transform: translateY(-8px) rotate(-1deg);
+  box-shadow: var(--shadow-md);
+}
+
+.step-number {
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--red-vibrant);
+  margin-bottom: 1rem;
+}
+
+.step-icon-wrap {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 1.3rem;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #fff1cc, #ffe08a);
+  color: var(--red-dark);
+  font-size: 1.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 18px rgba(255, 183, 3, 0.25);
+}
+
+.step-card h3 { font-size: 1.4rem; margin-bottom: 0.75rem; }
+.step-card p { color: var(--text-muted); font-size: 0.96rem; }
+
+/* ==========================================================================
+   Wishlist Section (10 Gift Boxes + Candy Cane Progress)
+   ========================================================================== */
+.wishlist-status-bar {
+  background-color: var(--white);
+  border-radius: var(--radius-md);
+  padding: 1.5rem 1.8rem;
+  box-shadow: var(--shadow-sm);
+  border: 2px solid rgba(230, 57, 70, 0.2);
+  margin-bottom: 2.2rem;
+}
+
+.wishlist-progress-info {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.progress-title { font-weight: 700; color: var(--green-deep); font-size: 1.08rem; }
+
+.wishlist-complete-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  background-color: var(--mint-soft);
+  color: var(--green-deep);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.progress-track {
+  height: 14px;
+  background-color: #eaf2f8;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 1rem;
+}
+
+.progress-fill {
+  height: 100%;
+  background: repeating-linear-gradient(
+    45deg,
+    var(--red-vibrant),
+    var(--red-vibrant) 10px,
+    #ff758f 10px,
+    #ff758f 20px
+  );
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.wishlist-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.wishlist-validation-msg { font-size: 0.92rem; color: var(--red-dark); font-weight: 600; }
+
+.wishlist-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 1.25rem;
+}
+
+.gift-box-card {
+  position: relative;
+  background-color: var(--white);
+  border: 2.5px dashed rgba(230, 57, 70, 0.35);
+  border-radius: var(--radius-md);
+  padding: 1.5rem 1.1rem;
+  text-align: center;
+  cursor: pointer;
+  min-height: 185px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  transition: transform var(--transition), box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.gift-box-card:hover {
+  transform: translateY(-6px) scale(1.03);
+  box-shadow: var(--shadow-md);
+  border-color: var(--gold-bright);
+}
+
+.gift-box-card.filled {
+  border-style: solid;
+  border-color: var(--gold);
+  background: linear-gradient(145deg, var(--green-vibrant), var(--green-deep));
+  color: var(--white);
+}
+
+.gift-box-number {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  opacity: 0.75;
+}
+
+.gift-box-icon {
+  font-size: 2.2rem;
+  color: var(--red-vibrant);
+  transition: transform var(--transition);
+}
+
+.gift-box-card:hover .gift-box-icon { transform: scale(1.15) rotate(-8deg); }
+.gift-box-card.filled .gift-box-icon { color: var(--gold); }
+.gift-box-title { font-weight: 700; font-size: 0.96rem; word-break: break-word; }
+
+.gift-box-price {
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.18);
+  color: var(--gold);
+}
+
+.gift-box-empty-label { font-size: 0.82rem; color: var(--text-muted); }
+
+/* ==========================================================================
+   FAQ / Queries Section
+   ========================================================================== */
+.faq-list {
+  max-width: 820px;
+  margin: 0 auto 2.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.faq-item {
+  background-color: var(--white);
+  border-radius: var(--radius-md);
+  border: 2px solid var(--border-soft);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.faq-question {
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  text-align: left;
+  font-weight: 700;
+  font-size: 1.02rem;
+  color: var(--green-deep);
+  cursor: pointer;
+}
+
+.faq-question i { color: var(--red-vibrant); transition: transform 0.25s ease; }
+.faq-item.open .faq-question i { transform: rotate(180deg); }
+.faq-answer { max-height: 0; overflow: hidden; transition: max-height 0.3s ease; }
+.faq-answer p { padding: 0 1.5rem 1.35rem; color: var(--text-muted); font-size: 0.96rem; }
+
+.contact-card {
+  max-width: 820px;
+  margin: 0 auto;
+  background: linear-gradient(135deg, var(--sky-night), #1d4e78);
+  color: var(--white);
+  border-radius: var(--radius-lg);
+  padding: 1.8rem 2rem;
+  display: flex;
+  align-items: center;
+  gap: 1.4rem;
+  border: 2px solid var(--gold);
+}
+
+.contact-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background-color: rgba(255, 209, 102, 0.2);
+  color: var(--gold);
+  font-size: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.contact-card h3 { color: var(--white); margin-bottom: 0.25rem; }
+.contact-link { color: var(--gold); font-weight: 700; text-decoration: underline; }
+
+/* ==========================================================================
+   Footer
+   ========================================================================== */
+.footer {
+  background: linear-gradient(180deg, var(--green-deep), #0a3622);
+  color: var(--white);
+  padding: 3.5rem 0 6rem;
+  border-top: 4px solid var(--gold);
+}
+
+.footer-grid { display: grid; grid-template-columns: 1.4fr 1fr 1.2fr; gap: 2rem; align-items: start; }
+.footer-logo .brand-name { color: var(--white); }
+.footer-tagline { margin-top: 0.85rem; color: rgba(255, 255, 255, 0.82); font-size: 0.94rem; }
+.footer-links h4 { color: var(--gold); font-size: 1.1rem; margin-bottom: 0.85rem; }
+.footer-links ul { display: flex; flex-direction: column; gap: 0.5rem; }
+.footer-links a, .footer-link-btn { color: rgba(255, 255, 255, 0.85); font-size: 0.92rem; background: transparent; border: none; cursor: pointer; padding: 0; }
+.footer-links a:hover, .footer-link-btn:hover { color: var(--gold); }
+.footer-meta { font-size: 0.9rem; color: rgba(255, 255, 255, 0.82); }
+.footer-love { margin-top: 0.5rem; color: var(--gold); font-weight: 600; }
+
+/* ==========================================================================
+   Permanent Floating Christmas Countdown Widget (Bottom-Left)
+   ========================================================================== */
+.countdown-widget {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  z-index: 90;
+  background: linear-gradient(135deg, var(--red-dark), var(--red-vibrant));
+  color: var(--white);
+  border: 2.5px solid var(--gold);
+  border-radius: var(--radius-md);
+  padding: 0.9rem 1.15rem;
+  box-shadow: var(--shadow-lg);
+  width: 282px;
+  max-width: calc(100vw - 32px);
+}
+
+.countdown-header { display: flex; align-items: center; gap: 0.65rem; margin-bottom: 0.65rem; }
+
+.countdown-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.18);
+  color: var(--gold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.countdown-month { font-size: 0.72rem; font-weight: 700; color: var(--gold); letter-spacing: 0.03em; }
+.countdown-sub { font-family: 'Fredoka', sans-serif; font-size: 0.95rem; color: var(--white); }
+
+.countdown-timer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: rgba(0, 0, 0, 0.22);
+  border-radius: 12px;
+  padding: 0.5rem 0.65rem;
+}
+
+.time-unit { text-align: center; min-width: 44px; }
+.time-value { display: block; font-size: 1.15rem; font-weight: 800; color: var(--white); line-height: 1.15; }
+.time-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--gold); }
+.time-sep { font-weight: 700; color: var(--gold); margin-top: -10px; }
+.countdown-arrived { font-size: 0.9rem; color: var(--gold); font-weight: 700; text-align: center; padding: 0.35rem 0; }
+
+/* ==========================================================================
+   Modals & Forms
+   ========================================================================== */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background-color: rgba(16, 42, 76, 0.65);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+
+.modal-card {
+  position: relative;
+  background-color: var(--cream-warm);
+  border-radius: var(--radius-lg);
+  padding: 2.2rem 2rem;
+  width: 100%;
+  max-width: 460px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: var(--shadow-lg);
+  border: 3px solid var(--gold);
+  animation: modalPop 0.25s ease;
+}
+
+.modal-lg { max-width: 580px; }
+
+@keyframes modalPop {
+  from { opacity: 0; transform: translateY(14px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.modal-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background-color: #ffe5e8;
+  color: var(--red-dark);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-close:hover { background-color: var(--red-vibrant); color: var(--white); }
+.modal-header { margin-bottom: 1.4rem; }
+.modal-eyebrow { display: block; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--red-vibrant); margin-bottom: 0.25rem; }
+.modal-header h3 { font-size: 1.65rem; }
+.modal-desc { color: var(--text-muted); font-size: 0.94rem; margin: 0.6rem 0 1.2rem; }
+
+.form-group { margin-bottom: 1.05rem; }
+.form-group label { display: block; font-size: 0.88rem; font-weight: 700; color: var(--green-deep); margin-bottom: 0.35rem; }
+.form-group input, .form-group select, .form-group textarea {
+  width: 100%;
+  padding: 0.74rem 0.95rem;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--border-soft);
+  background-color: var(--white);
+  color: var(--text-main);
+}
+.form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+  outline: none;
+  border-color: var(--green-vibrant);
+  box-shadow: 0 0 0 3px rgba(27, 138, 90, 0.14);
+}
+
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }
+.form-error { padding: 0.7rem 0.95rem; border-radius: var(--radius-sm); background-color: #ffe3e6; color: var(--red-dark); font-size: 0.88rem; font-weight: 600; margin-bottom: 1rem; }
+.modal-switch { text-align: center; margin-top: 1.1rem; font-size: 0.9rem; color: var(--text-muted); }
+.text-link { background: none; border: none; color: var(--red-vibrant); font-weight: 700; cursor: pointer; text-decoration: underline; }
+
+.success-icon-circle {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 1rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--green-vibrant), var(--green-deep));
+  color: var(--gold);
+  font-size: 1.7rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.generated-code-box {
+  font-family: 'Fredoka', sans-serif;
+  font-size: 1.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--red-dark);
+  background-color: var(--white);
+  border: 2.5px dashed var(--gold-bright);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1.2rem;
+  margin-bottom: 1.2rem;
+}
+
+.modal-action-row { display: flex; gap: 0.75rem; }
+.modal-action-row .btn { flex: 1; }
+
+.recipient-shipping-card {
+  background-color: var(--mint-soft);
+  border: 2px solid rgba(27, 138, 90, 0.25);
+  border-radius: var(--radius-sm);
+  padding: 0.95rem 1.15rem;
+  margin-bottom: 1.15rem;
+  font-size: 0.92rem;
+}
+
+.recipient-shipping-card strong { color: var(--green-deep); }
+.recipient-wishlist-items { display: flex; flex-direction: column; gap: 0.85rem; }
+.recipient-wish-card { background-color: var(--white); border-radius: var(--radius-sm); padding: 1rem 1.2rem; border: 1.5px solid var(--border-soft); }
+.recipient-wish-card h4 { font-size: 1.05rem; margin-bottom: 0.25rem; }
+.recipient-wish-meta { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.5rem; font-size: 0.85rem; color: var(--red-vibrant); font-weight: 600; }
+
+.festive-spinner { font-size: 3rem; color: var(--red-vibrant); margin-bottom: 1rem; animation: spin 1.4s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.revealed-name-card {
+  font-family: 'Mountains of Christmas', cursive;
+  font-size: 2.3rem;
+  font-weight: 700;
+  color: var(--red-vibrant);
+  background-color: var(--white);
+  border: 3px solid var(--gold);
+  border-radius: var(--radius-md);
+  padding: 1.1rem;
+  margin: 0.8rem 0 1.2rem;
+}
+
+/* ==========================================================================
+   Toasts & Reveal Animations
+   ========================================================================== */
+.toast-container {
+  position: fixed;
+  top: 96px;
+  right: 20px;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  max-width: 340px;
+}
+
+.toast {
+  background-color: var(--green-deep);
+  color: var(--white);
+  padding: 0.9rem 1.2rem;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  border-left: 5px solid var(--gold);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.toast.toast-error {
+  border-left-color: var(--gold);
+  background-color: var(--red-dark);
+}
+
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.6s ease, transform 0.6s ease; }
+.reveal.visible { opacity: 1; transform: translateY(0); }
+
+/* ==========================================================================
+   Responsive Design
+   ========================================================================== */
+@media (max-width: 992px) {
+  .hero-grid, .dash-main-grid { grid-template-columns: 1fr; }
+  .dash-meta-grid { grid-template-columns: repeat(2, 1fr); }
+  .steps-grid { grid-template-columns: 1fr; }
+  .wishlist-grid { grid-template-columns: repeat(2, 1fr); }
+  .footer-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 768px) {
+  .nav-toggle { display: inline-flex; align-items: center; justify-content: center; }
+  .nav-menu {
+    position: absolute;
+    top: 76px;
+    left: 0;
+    right: 0;
+    background-color: var(--cream-warm);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1.2rem;
+    padding: 1.5rem;
+    border-bottom: 2px solid var(--gold);
+    box-shadow: var(--shadow-md);
+    display: none;
+  }
+  .nav-menu.open { display: flex; }
+  .nav-links { flex-direction: column; align-items: flex-start; gap: 1rem; }
+  .nav-auth { flex-direction: column; align-items: stretch; }
+  .form-row { grid-template-columns: 1fr; }
+  .char-santa, .char-snowman { width: 92px; }
+  .char-tree { width: 115px; }
+  .countdown-widget { bottom: 12px; left: 12px; width: 248px; padding: 0.75rem 0.9rem; }
+  .time-value { font-size: 0.95rem; }
+}

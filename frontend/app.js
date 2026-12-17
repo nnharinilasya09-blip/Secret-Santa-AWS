@@ -1,0 +1,1259 @@
+/**
+ * Secret Santa — Interactive Frontend Application
+ * Includes:
+ *  - DataService: localStorage persistence layer (structured for easy backend swap).
+ *  - Mandatory City & Optional Address capture on room join & room creation.
+ *  - Directional Gift Exclusions with randomized backtracking DrawEngine.
+ *  - Lively falling snowflakes animation.
+ *  - Strong password validation (min 8 chars, 1 uppercase, 1 number + alert).
+ */
+
+'use strict';
+
+/* ==========================================================================
+   1. DataService (Backend-Ready Storage Layer)
+   ========================================================================== */
+const STORAGE_KEYS = {
+  USERS: 'ss_users_v1',
+  SESSION: 'ss_session_v1',
+  ROOMS: 'ss_rooms_v1',
+  WISHLISTS: 'ss_wishlists_v1',
+  ACTIVE_ROOM: 'ss_active_room_v1'
+};
+
+const CURRENCY_SYMBOLS = {
+  USD: '$',
+  INR: '₹',
+  EUR: '€',
+  GBP: '£'
+};
+
+const DataService = {
+  _read(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  },
+
+  _write(key, value) {
+    localStorage.setItem(key, JSON.stringify(value));
+  },
+
+  /* --- Authentication --- */
+  getUsers() {
+    return this._read(STORAGE_KEYS.USERS, []);
+  },
+
+  registerUser({ fullName, email, password }) {
+    const users = this.getUsers();
+    const normalizedEmail = email.trim().toLowerCase();
+    if (users.some(u => u.email === normalizedEmail)) {
+      return { ok: false, error: 'An account with this email already exists.' };
+    }
+    const newUser = {
+      id: 'usr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      fullName: fullName.trim(),
+      email: normalizedEmail,
+      passwordHash: btoa(password),
+      createdAt: new Date().toISOString()
+    };
+    users.push(newUser);
+    this._write(STORAGE_KEYS.USERS, users);
+    this.setSession(newUser);
+    return { ok: true, user: newUser };
+  },
+
+  loginUser({ email, password }) {
+    const users = this.getUsers();
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = users.find(u => u.email === normalizedEmail && u.passwordHash === btoa(password));
+    if (!user) {
+      return { ok: false, error: 'Invalid email or password. Please try again.' };
+    }
+    this.setSession(user);
+    return { ok: true, user };
+  },
+
+  setSession(user) {
+    const safeSession = { id: user.id, fullName: user.fullName, email: user.email };
+    this._write(STORAGE_KEYS.SESSION, safeSession);
+  },
+
+  getSession() {
+    return this._read(STORAGE_KEYS.SESSION, null);
+  },
+
+  logout() {
+    localStorage.removeItem(STORAGE_KEYS.SESSION);
+    localStorage.removeItem(STORAGE_KEYS.ACTIVE_ROOM);
+  },
+
+  /* --- Wishlists (10 slots per user) --- */
+  _getWishlistKey() {
+    const user = this.getSession();
+    return user ? user.id : 'guest';
+  },
+
+  getWishlistByOwner(ownerId) {
+    const all = this._read(STORAGE_KEYS.WISHLISTS, {});
+    if (!all[ownerId]) {
+      return { items: Array(10).fill(null), completed: false };
+    }
+    return all[ownerId];
+  },
+
+  getCurrentWishlist() {
+    return this.getWishlistByOwner(this._getWishlistKey());
+  },
+
+  saveWishlistSlot(slotIndex, itemData) {
+    const ownerId = this._getWishlistKey();
+    const all = this._read(STORAGE_KEYS.WISHLISTS, {});
+    const current = all[ownerId] || { items: Array(10).fill(null), completed: false };
+    current.items[slotIndex] = itemData;
+    const filledCount = current.items.filter(Boolean).length;
+    if (filledCount < 4) {
+      current.completed = false;
+    }
+    all[ownerId] = current;
+    this._write(STORAGE_KEYS.WISHLISTS, all);
+    this.syncUserWishlistToRooms(ownerId);
+    return current;
+  },
+
+  markWishlistComplete() {
+    const ownerId = this._getWishlistKey();
+    const all = this._read(STORAGE_KEYS.WISHLISTS, {});
+    const current = all[ownerId] || { items: Array(10).fill(null), completed: false };
+    const filledCount = current.items.filter(Boolean).length;
+    if (filledCount < 4) {
+      return {
+        ok: false,
+        error: `Please fill at least 4 gift boxes before completing your wishlist (${filledCount}/4 filled).`
+      };
+    }
+    current.completed = true;
+    all[ownerId] = current;
+    this._write(STORAGE_KEYS.WISHLISTS, all);
+    this.syncUserWishlistToRooms(ownerId);
+    return { ok: true, wishlist: current };
+  },
+
+  syncUserWishlistToRooms(userId) {
+    if (!userId || userId === 'guest') return;
+    const wl = this.getWishlistByOwner(userId);
+    const filledCount = wl.items.filter(Boolean).length;
+    const rooms = this.getRooms();
+    let changed = false;
+
+    rooms.forEach(room => {
+      const p = room.participants.find(item => item.userId === userId);
+      if (p) {
+        p.wishlistCount = filledCount;
+        p.wishlistCompleted = wl.completed && filledCount >= 4;
+        changed = true;
+      }
+    });
+
+    if (changed) {
+      this._write(STORAGE_KEYS.ROOMS, rooms);
+    }
+  },
+
+  /* --- Rooms --- */
+  getRooms() {
+    return this._read(STORAGE_KEYS.ROOMS, []);
+  },
+
+  getRoomById(roomId) {
+    return this.getRooms().find(r => r.id === roomId) || null;
+  },
+
+  setActiveRoomId(roomId) {
+    if (roomId) {
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_ROOM, roomId);
+    } else {
+      localStorage.removeItem(STORAGE_KEYS.ACTIVE_ROOM);
+    }
+  },
+
+  getActiveRoomId() {
+    return localStorage.getItem(STORAGE_KEYS.ACTIVE_ROOM);
+  },
+
+  generateUniqueRoomCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const existing = new Set(this.getRooms().map(r => r.invitationCode));
+    let code = '';
+    do {
+      let suffix = '';
+      for (let i = 0; i < 5; i++) {
+        suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      code = `SANTA-${suffix}`;
+    } while (existing.has(code));
+    return code;
+  },
+
+  createRoom({ roomName, organizerName, organizerCity, organizerAddress, budget, currency, revealDate, note }) {
+    const session = this.getSession();
+    if (!session) return { ok: false, error: 'Please sign in first.' };
+
+    const wl = this.getWishlistByOwner(session.id);
+    const filledCount = wl.items.filter(Boolean).length;
+
+    const newRoom = {
+      id: 'room_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      roomName: roomName.trim(),
+      organizerId: session.id,
+      organizerName: organizerName.trim(),
+      budget: Number(budget),
+      currency,
+      revealDate,
+      note: note.trim(),
+      invitationCode: this.generateUniqueRoomCode(),
+      drawStatus: 'pending',
+      assignments: {},
+      participants: [
+        {
+          userId: session.id,
+          name: organizerName.trim(),
+          city: organizerCity.trim(),
+          address: (organizerAddress || '').trim(),
+          isOrganizer: true,
+          wishlistCount: filledCount,
+          wishlistCompleted: wl.completed && filledCount >= 4,
+          exclusions: [],
+          joinedAt: new Date().toISOString()
+        }
+      ],
+      createdAt: new Date().toISOString()
+    };
+
+    const rooms = this.getRooms();
+    rooms.push(newRoom);
+    this._write(STORAGE_KEYS.ROOMS, rooms);
+    this.setActiveRoomId(newRoom.id);
+    return { ok: true, room: newRoom };
+  },
+
+  joinRoom({ code, participantName, city, address }) {
+    const session = this.getSession();
+    if (!session) return { ok: false, error: 'Please sign in first.' };
+
+    const rooms = this.getRooms();
+    const room = rooms.find(r => r.invitationCode === code.trim().toUpperCase());
+    if (!room) {
+      return { ok: false, error: 'We could not find a room with that invitation code. Please double-check and try again.' };
+    }
+
+    const existingByUser = room.participants.find(p => p.userId === session.id);
+    if (existingByUser) {
+      this.setActiveRoomId(room.id);
+      return { ok: true, room, alreadyJoined: true };
+    }
+
+    if (room.drawStatus === 'completed') {
+      return { ok: false, error: 'This room has already completed its Secret Santa draw.' };
+    }
+
+    const trimmedName = participantName.trim();
+    const trimmedCity = city.trim();
+    if (!trimmedCity) {
+      return { ok: false, error: 'Please enter your city to join the room.' };
+    }
+
+    const duplicateName = room.participants.some(
+      p => p.name.toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (duplicateName) {
+      return { ok: false, error: 'That participant name is already taken in this room. Please choose another.' };
+    }
+
+    const wl = this.getWishlistByOwner(session.id);
+    const filledCount = wl.items.filter(Boolean).length;
+
+    room.participants.push({
+      userId: session.id,
+      name: trimmedName,
+      city: trimmedCity,
+      address: (address || '').trim(),
+      isOrganizer: false,
+      wishlistCount: filledCount,
+      wishlistCompleted: wl.completed && filledCount >= 4,
+      exclusions: [],
+      joinedAt: new Date().toISOString()
+    });
+
+    this._write(STORAGE_KEYS.ROOMS, rooms);
+    this.setActiveRoomId(room.id);
+    return { ok: true, room };
+  },
+
+  saveExclusions(roomId, userId, excludedUserIds) {
+    const rooms = this.getRooms();
+    const room = rooms.find(r => r.id === roomId);
+    if (!room) return { ok: false, error: 'Room not found.' };
+    if (room.drawStatus === 'completed') {
+      return { ok: false, error: 'Exclusions cannot be changed after the draw.' };
+    }
+
+    const participant = room.participants.find(p => p.userId === userId);
+    if (!participant) return { ok: false, error: 'Participant not found.' };
+
+    const otherCount = room.participants.length - 1;
+    const filtered = excludedUserIds.filter(id => id !== userId);
+    if (otherCount > 0 && filtered.length >= otherCount) {
+      return { ok: false, error: 'You cannot exclude every other participant in the room.' };
+    }
+
+    participant.exclusions = filtered;
+    this._write(STORAGE_KEYS.ROOMS, rooms);
+    return { ok: true, room };
+  },
+
+  saveDrawAssignments(roomId, assignments) {
+    const rooms = this.getRooms();
+    const room = rooms.find(r => r.id === roomId);
+    if (!room) return { ok: false, error: 'Room not found.' };
+    room.assignments = assignments;
+    room.drawStatus = 'completed';
+    this._write(STORAGE_KEYS.ROOMS, rooms);
+    return { ok: true, room };
+  }
+};
+
+/* ==========================================================================
+   2. DrawEngine (Randomized Backtracking Secret Santa Algorithm)
+   ========================================================================== */
+const DrawEngine = {
+  shuffle(array) {
+    const arr = [...array];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  },
+
+  computeAssignments(participants) {
+    if (participants.length < 2) return null;
+
+    const givers = [...participants].sort((a, b) => {
+      const aEx = (a.exclusions || []).length;
+      const bEx = (b.exclusions || []).length;
+      return bEx - aEx;
+    });
+
+    const usedReceivers = new Set();
+    const assignment = {};
+
+    const backtrack = index => {
+      if (index === givers.length) return true;
+
+      const giver = givers[index];
+      const excluded = new Set(giver.exclusions || []);
+
+      const candidates = this.shuffle(
+        participants.filter(
+          p => p.userId !== giver.userId && !excluded.has(p.userId) && !usedReceivers.has(p.userId)
+        )
+      );
+
+      for (const candidate of candidates) {
+        assignment[giver.userId] = candidate.userId;
+        usedReceivers.add(candidate.userId);
+
+        if (backtrack(index + 1)) return true;
+
+        delete assignment[giver.userId];
+        usedReceivers.delete(candidate.userId);
+      }
+
+      return false;
+    };
+
+    return backtrack(0) ? assignment : null;
+  }
+};
+
+/* ==========================================================================
+   3. Application State & UI Helpers
+   ========================================================================== */
+let pendingAuthAction = null;
+let lastCreatedRoom = null;
+
+function showToast(message, type = 'success') {
+  const container = document.getElementById('toast-container');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type === 'error' ? 'toast-error' : ''}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+  setTimeout(() => toast.remove(), 3800);
+}
+
+function openModal(modalId) {
+  const el = document.getElementById(modalId);
+  if (el) {
+    el.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+}
+
+function closeModal(modalId) {
+  const el = document.getElementById(modalId);
+  if (el) {
+    el.classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return 'Dec 25, 2026';
+  const date = new Date(dateStr + 'T00:00:00');
+  if (Number.isNaN(date.getTime())) return dateStr;
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+async function copyTextToClipboard(text, successMsg = 'Copied to clipboard!') {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(successMsg);
+  } catch {
+    const temp = document.createElement('textarea');
+    temp.value = text;
+    document.body.appendChild(temp);
+    temp.select();
+    document.execCommand('copy');
+    temp.remove();
+    showToast(successMsg);
+  }
+}
+
+/* ==========================================================================
+   4. Permanent Christmas Countdown Widget (Target: Dec 25, 2026)
+   ========================================================================== */
+function initCountdown() {
+  const target = new Date('2026-12-25T00:00:00').getTime();
+  const daysEl = document.getElementById('cd-days');
+  const hoursEl = document.getElementById('cd-hours');
+  const minsEl = document.getElementById('cd-minutes');
+  const secsEl = document.getElementById('cd-seconds');
+  const timerWrap = document.getElementById('countdown-timer');
+  const arrivedEl = document.getElementById('countdown-arrived');
+  const subEl = document.getElementById('countdown-sub');
+
+  const pad = n => String(n).padStart(2, '0');
+
+  function update() {
+    const diff = target - Date.now();
+    if (diff <= 0) {
+      timerWrap.classList.add('hidden');
+      arrivedEl.classList.remove('hidden');
+      subEl.textContent = 'Christmas is here!';
+      return;
+    }
+
+    daysEl.textContent = pad(Math.floor(diff / (1000 * 60 * 60 * 24)));
+    hoursEl.textContent = pad(Math.floor((diff / (1000 * 60 * 60)) % 24));
+    minsEl.textContent = pad(Math.floor((diff / (1000 * 60)) % 60));
+    secsEl.textContent = pad(Math.floor((diff / 1000) % 60));
+  }
+
+  update();
+  setInterval(update, 1000);
+}
+
+/* ==========================================================================
+   5. Lively Falling Snowflakes Animation
+   ========================================================================== */
+function initSnowfall() {
+  const canvas = document.getElementById('snow-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  let width = (canvas.width = window.innerWidth);
+  let height = (canvas.height = window.innerHeight);
+
+  const flakeCount = Math.min(95, Math.floor(width / 14));
+  const flakes = Array.from({ length: flakeCount }, () => ({
+    x: Math.random() * width,
+    y: Math.random() * height,
+    r: Math.random() * 3.6 + 1.8,
+    speedY: Math.random() * 1.15 + 0.55,
+    swayAmp: Math.random() * 0.9 + 0.3,
+    swayAngle: Math.random() * Math.PI * 2,
+    swaySpeed: Math.random() * 0.025 + 0.01,
+    opacity: Math.random() * 0.55 + 0.35
+  }));
+
+  window.addEventListener('resize', () => {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+  });
+
+  function draw() {
+    ctx.clearRect(0, 0, width, height);
+    flakes.forEach(f => {
+      f.swayAngle += f.swaySpeed;
+      f.x += Math.sin(f.swayAngle) * f.swayAmp;
+      f.y += f.speedY;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 255, 255, ${f.opacity})`;
+      ctx.shadowColor = 'rgba(130, 190, 255, 0.7)';
+      ctx.shadowBlur = 6;
+      ctx.fill();
+      ctx.restore();
+
+      if (f.y > height + 8) {
+        f.y = -8;
+        f.x = Math.random() * width;
+      }
+      if (f.x > width + 8) f.x = -8;
+      if (f.x < -8) f.x = width + 8;
+    });
+    requestAnimationFrame(draw);
+  }
+
+  draw();
+}
+
+/* ==========================================================================
+   6. Wishlist Rendering & Interaction (10 Gift Boxes)
+   ========================================================================== */
+function renderWishlist() {
+  const grid = document.getElementById('wishlist-grid');
+  const progressText = document.getElementById('wishlist-progress-text');
+  const progressFill = document.getElementById('wishlist-progress-fill');
+  const completeBadge = document.getElementById('wishlist-complete-badge');
+  const validationMsg = document.getElementById('wishlist-validation-msg');
+
+  const wishlist = DataService.getCurrentWishlist();
+  const filledCount = wishlist.items.filter(Boolean).length;
+
+  progressText.textContent = `Your Wishlist: ${filledCount}/10 Gifts Filled`;
+  progressFill.style.width = `${(filledCount / 10) * 100}%`;
+
+  if (wishlist.completed && filledCount >= 4) {
+    completeBadge.classList.remove('hidden');
+    validationMsg.textContent = 'Your wishlist is wrapped and ready for the Secret Santa draw!';
+  } else {
+    completeBadge.classList.add('hidden');
+    validationMsg.textContent =
+      filledCount < 4
+        ? `Add ${4 - filledCount} more wish${4 - filledCount === 1 ? '' : 'es'} to unlock the Secret Santa draw.`
+        : 'You have 4+ wishes! Click "Mark Wishlist Complete" when you are ready.';
+  }
+
+  grid.innerHTML = '';
+  wishlist.items.forEach((item, index) => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `gift-box-card ${item ? 'filled' : ''}`;
+    card.setAttribute('aria-label', item ? `Edit gift box ${index + 1}: ${item.name}` : `Add wish to gift box ${index + 1}`);
+
+    if (item) {
+      card.innerHTML = `
+        <span class="gift-box-number">#${index + 1}</span>
+        <i class="fa-solid fa-gift gift-box-icon"></i>
+        <span class="gift-box-title"></span>
+        ${item.price ? `<span class="gift-box-price"></span>` : ''}
+      `;
+      card.querySelector('.gift-box-title').textContent = item.name;
+      if (item.price) {
+        card.querySelector('.gift-box-price').textContent = item.price;
+      }
+    } else {
+      card.innerHTML = `
+        <span class="gift-box-number">#${index + 1}</span>
+        <i class="fa-solid fa-box-open gift-box-icon"></i>
+        <span class="gift-box-title">Empty Gift Box</span>
+        <span class="gift-box-empty-label">Click to add a wish</span>
+      `;
+    }
+
+    card.addEventListener('click', () => openWishlistModal(index, item));
+    grid.appendChild(card);
+  });
+}
+
+function openWishlistModal(index, item) {
+  document.getElementById('wish-slot-index').value = index;
+  document.getElementById('wishlist-box-label').textContent = `Gift Box #${index + 1}`;
+  document.getElementById('wishlist-modal-title').textContent = item ? 'Edit Your Christmas Wish' : 'Add a Christmas Wish';
+  document.getElementById('wish-name').value = item ? item.name : '';
+  document.getElementById('wish-desc').value = item ? item.description : '';
+  document.getElementById('wish-price').value = item ? item.price : '';
+  document.getElementById('wish-url').value = item ? item.url : '';
+  document.getElementById('wish-error').classList.add('hidden');
+
+  const deleteBtn = document.getElementById('btn-delete-wish');
+  deleteBtn.classList.toggle('hidden', !item);
+  openModal('modal-wishlist-item');
+}
+
+/* ==========================================================================
+   7. Auth UI & Room Dashboard Rendering
+   ========================================================================== */
+function updateAuthUI() {
+  const session = DataService.getSession();
+  const guestNav = document.getElementById('nav-auth-guest');
+  const userNav = document.getElementById('nav-auth-user');
+  const userLabel = document.getElementById('nav-user-label');
+
+  if (session) {
+    guestNav.classList.add('hidden');
+    userNav.classList.remove('hidden');
+    userLabel.textContent = session.fullName;
+  } else {
+    guestNav.classList.remove('hidden');
+    userNav.classList.add('hidden');
+  }
+
+  renderWishlist();
+  renderRoomDashboard();
+}
+
+function requireAuth(actionType) {
+  const session = DataService.getSession();
+  if (session) return true;
+
+  pendingAuthAction = actionType;
+  showToast('Please sign in or register to create or join a Secret Santa room.', 'error');
+  openModal('modal-signin');
+  return false;
+}
+
+function renderRoomDashboard() {
+  const section = document.getElementById('room-dashboard');
+  const navRoomItem = document.getElementById('nav-room-item');
+  const session = DataService.getSession();
+  const activeRoomId = DataService.getActiveRoomId();
+
+  if (!session || !activeRoomId) {
+    section.classList.add('hidden');
+    navRoomItem.classList.add('hidden');
+    return;
+  }
+
+  const room = DataService.getRoomById(activeRoomId);
+  if (!room) {
+    section.classList.add('hidden');
+    navRoomItem.classList.add('hidden');
+    return;
+  }
+
+  const currentParticipant = room.participants.find(p => p.userId === session.id);
+  if (!currentParticipant) {
+    section.classList.add('hidden');
+    navRoomItem.classList.add('hidden');
+    return;
+  }
+
+  section.classList.remove('hidden');
+  navRoomItem.classList.remove('hidden');
+
+  const symbol = CURRENCY_SYMBOLS[room.currency] || '$';
+  document.getElementById('dash-room-name').textContent = room.roomName;
+  document.getElementById('dash-room-note').textContent = room.note || 'Gather your wishes and get ready for a joyful gift exchange.';
+  document.getElementById('dash-room-code').textContent = room.invitationCode;
+  document.getElementById('dash-budget').textContent = `${symbol}${room.budget} (${room.currency})`;
+  document.getElementById('dash-reveal-date').textContent = formatDate(room.revealDate);
+  document.getElementById('dash-participant-count').textContent = `${room.participants.length} Joined`;
+  document.getElementById('dash-draw-status').textContent =
+    room.drawStatus === 'completed' ? 'Draw Completed' : 'Waiting for Draw';
+
+  const listEl = document.getElementById('dash-participant-list');
+  listEl.innerHTML = '';
+  let readyCount = 0;
+
+  room.participants.forEach(p => {
+    const isReady = p.wishlistCompleted && p.wishlistCount >= 4;
+    if (isReady) readyCount++;
+
+    let statusText = 'Joined';
+    let statusClass = 'status-joined';
+    if (room.drawStatus === 'completed') {
+      statusText = 'Draw Complete';
+      statusClass = 'status-ready';
+    } else if (isReady) {
+      statusText = 'Ready for Draw';
+      statusClass = 'status-ready';
+    } else if (p.wishlistCount >= 4) {
+      statusText = 'Wishlist Completed';
+      statusClass = 'status-completed';
+    } else {
+      statusText = `Wishlist Pending (${p.wishlistCount}/4)`;
+      statusClass = 'status-pending';
+    }
+
+    const li = document.createElement('li');
+    li.className = 'participant-item';
+    li.innerHTML = `
+      <div class="participant-info">
+        <div class="participant-name-wrap">
+          <i class="fa-regular fa-user"></i>
+          <span class="p-name"></span>
+          ${p.isOrganizer ? '<span class="role-tag">Organizer</span>' : ''}
+          ${p.userId === session.id ? '<span class="role-tag">You</span>' : ''}
+        </div>
+        <span class="participant-city">
+          <i class="fa-solid fa-location-dot"></i>
+          <span class="p-city"></span>
+        </span>
+      </div>
+      <span class="status-badge ${statusClass}">${statusText}</span>
+    `;
+    li.querySelector('.p-name').textContent = p.name;
+    li.querySelector('.p-city').textContent = p.city || 'City not set';
+    listEl.appendChild(li);
+  });
+
+  document.getElementById('dash-readiness-summary').textContent = `${readyCount}/${room.participants.length} Ready`;
+
+  const exclusionsEl = document.getElementById('exclusions-list');
+  const otherParticipants = room.participants.filter(p => p.userId !== session.id);
+  const myExclusions = new Set(currentParticipant.exclusions || []);
+  document.getElementById('exclusion-count-badge').textContent = `${myExclusions.size} Selected`;
+
+  exclusionsEl.innerHTML = '';
+  if (otherParticipants.length === 0) {
+    exclusionsEl.innerHTML = '<p class="card-helper-text">Invite friends using your room code to set exclusions.</p>';
+  } else {
+    otherParticipants.forEach(other => {
+      const label = document.createElement('label');
+      label.className = 'exclusion-option';
+      const checked = myExclusions.has(other.userId) ? 'checked' : '';
+      const disabled = room.drawStatus === 'completed' ? 'disabled' : '';
+      label.innerHTML = `
+        <input type="checkbox" value="${other.userId}" ${checked} ${disabled} />
+        <span class="ex-name"></span>
+      `;
+      const citySuffix = other.city ? ` (${other.city})` : '';
+      label.querySelector('.ex-name').textContent = `Do not assign me to ${other.name}${citySuffix}`;
+      exclusionsEl.appendChild(label);
+    });
+  }
+
+  document.getElementById('btn-save-exclusions').disabled = room.drawStatus === 'completed' || otherParticipants.length === 0;
+
+  const orgCard = document.getElementById('organizer-controls-card');
+  const startDrawBtn = document.getElementById('btn-start-draw');
+  if (room.organizerId === session.id) {
+    orgCard.classList.remove('hidden');
+    startDrawBtn.disabled = room.drawStatus === 'completed';
+    startDrawBtn.innerHTML =
+      room.drawStatus === 'completed'
+        ? '<i class="fa-solid fa-check"></i> Draw Completed'
+        : '<i class="fa-solid fa-sparkles"></i> Start Secret Santa Draw';
+  } else {
+    orgCard.classList.add('hidden');
+  }
+
+  const banner = document.getElementById('draw-result-banner');
+  if (room.drawStatus === 'completed' && room.assignments && room.assignments[session.id]) {
+    const recipientId = room.assignments[session.id];
+    const recipient = room.participants.find(p => p.userId === recipientId);
+    if (recipient) {
+      document.getElementById('assigned-recipient-name').textContent = recipient.name;
+      document.getElementById('assigned-reveal-date').textContent = formatDate(room.revealDate);
+      banner.classList.remove('hidden');
+    }
+  } else {
+    banner.classList.add('hidden');
+  }
+}
+
+/* ==========================================================================
+   8. Event Listeners & Initialization
+   ========================================================================== */
+document.addEventListener('DOMContentLoaded', () => {
+  initCountdown();
+  initSnowfall();
+  updateAuthUI();
+
+  // Scroll Reveal Observer
+  const revealObserver = new IntersectionObserver(
+    entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) entry.target.classList.add('visible');
+      });
+    },
+    { threshold: 0.1 }
+  );
+  document.querySelectorAll('.reveal').forEach(el => revealObserver.observe(el));
+
+  // Mobile Nav Toggle
+  const navToggle = document.getElementById('nav-toggle');
+  const navMenu = document.getElementById('nav-menu');
+  navToggle.addEventListener('click', () => {
+    const isOpen = navMenu.classList.toggle('open');
+    navToggle.setAttribute('aria-expanded', String(isOpen));
+  });
+
+  navMenu.querySelectorAll('a').forEach(link => {
+    link.addEventListener('click', () => navMenu.classList.remove('open'));
+  });
+
+  // Modal Close Handlers
+  document.querySelectorAll('[data-close-modal]').forEach(btn => {
+    btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+  });
+
+  document.querySelectorAll('.modal-overlay').forEach(overlay => {
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay && overlay.id !== 'modal-draw-reveal') {
+        closeModal(overlay.id);
+      }
+    });
+  });
+
+  // Auth Modal Triggers
+  document.getElementById('btn-open-signin').addEventListener('click', () => openModal('modal-signin'));
+  document.getElementById('btn-open-register').addEventListener('click', () => openModal('modal-register'));
+  document.getElementById('btn-footer-register').addEventListener('click', () => openModal('modal-register'));
+
+  document.getElementById('switch-to-signin').addEventListener('click', () => {
+    closeModal('modal-register');
+    openModal('modal-signin');
+  });
+
+  document.getElementById('switch-to-register').addEventListener('click', () => {
+    closeModal('modal-signin');
+    openModal('modal-register');
+  });
+
+  document.getElementById('btn-logout').addEventListener('click', () => {
+    DataService.logout();
+    updateAuthUI();
+    showToast('You have signed out. Happy holidays!');
+  });
+
+  // Register Form (Strong Password Validation + Alert)
+  document.getElementById('form-register').addEventListener('submit', e => {
+    e.preventDefault();
+    const fullName = document.getElementById('reg-name').value.trim();
+    const email = document.getElementById('reg-email').value.trim();
+    const password = document.getElementById('reg-password').value;
+    const confirm = document.getElementById('reg-confirm').value;
+    const errEl = document.getElementById('reg-error');
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const hasMinLength = password.length >= 8;
+    const hasUppercase = /[A-Z]/.test(password);
+    const hasNumber = /[0-9]/.test(password);
+
+    if (!fullName || !email || !password || !confirm) {
+      errEl.textContent = 'Please complete all fields.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    if (!emailRegex.test(email)) {
+      errEl.textContent = 'Please enter a valid email address.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    if (!hasMinLength || !hasUppercase || !hasNumber) {
+      const weakMsg =
+        'Weak password! Your password must be at least 8 characters long and include at least one uppercase letter and one number.';
+      alert(weakMsg);
+      errEl.textContent = weakMsg;
+      errEl.classList.remove('hidden');
+      return;
+    }
+    if (password !== confirm) {
+      errEl.textContent = 'Passwords do not match.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const res = DataService.registerUser({ fullName, email, password });
+    if (!res.ok) {
+      errEl.textContent = res.error;
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    errEl.classList.add('hidden');
+    e.target.reset();
+    closeModal('modal-register');
+    updateAuthUI();
+    showToast(`Welcome to Secret Santa, ${res.user.fullName}!`);
+    handlePendingAuthAction();
+  });
+
+  // Sign In Form
+  document.getElementById('form-signin').addEventListener('submit', e => {
+    e.preventDefault();
+    const email = document.getElementById('signin-email').value.trim();
+    const password = document.getElementById('signin-password').value;
+    const errEl = document.getElementById('signin-error');
+
+    if (!email || !password) {
+      errEl.textContent = 'Please enter both your email and password.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const res = DataService.loginUser({ email, password });
+    if (!res.ok) {
+      errEl.textContent = res.error;
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    errEl.classList.add('hidden');
+    e.target.reset();
+    closeModal('modal-signin');
+    updateAuthUI();
+    showToast(`Welcome back, ${res.user.fullName}!`);
+    handlePendingAuthAction();
+  });
+
+  function handlePendingAuthAction() {
+    if (pendingAuthAction === 'create') {
+      pendingAuthAction = null;
+      openCreateRoomModal();
+    } else if (pendingAuthAction === 'join') {
+      pendingAuthAction = null;
+      openJoinRoomModal();
+    }
+  }
+
+  // Hero CTAs
+  function openCreateRoomModal() {
+    const session = DataService.getSession();
+    document.getElementById('room-organizer').value = session ? session.fullName : '';
+    document.getElementById('room-organizer-city').value = '';
+    document.getElementById('room-organizer-address').value = '';
+    document.getElementById('room-reveal-date').value = '2026-12-25';
+    document.getElementById('room-currency').value = 'USD';
+    document.getElementById('create-room-error').classList.add('hidden');
+    openModal('modal-create-room');
+  }
+
+  function openJoinRoomModal() {
+    const session = DataService.getSession();
+    document.getElementById('join-name').value = session ? session.fullName : '';
+    document.getElementById('join-code').value = '';
+    document.getElementById('join-city').value = '';
+    document.getElementById('join-address').value = '';
+    document.getElementById('join-room-error').classList.add('hidden');
+    openModal('modal-join-room');
+  }
+
+  document.getElementById('btn-hero-create').addEventListener('click', () => {
+    if (requireAuth('create')) openCreateRoomModal();
+  });
+
+  document.getElementById('btn-hero-join').addEventListener('click', () => {
+    if (requireAuth('join')) openJoinRoomModal();
+  });
+
+  // Create Room Form
+  document.getElementById('form-create-room').addEventListener('submit', e => {
+    e.preventDefault();
+    const roomName = document.getElementById('room-name').value.trim();
+    const organizerName = document.getElementById('room-organizer').value.trim();
+    const organizerCity = document.getElementById('room-organizer-city').value.trim();
+    const organizerAddress = document.getElementById('room-organizer-address').value.trim();
+    const budget = document.getElementById('room-budget').value;
+    const currency = document.getElementById('room-currency').value;
+    const revealDate = document.getElementById('room-reveal-date').value;
+    const note = document.getElementById('room-note').value;
+    const errEl = document.getElementById('create-room-error');
+
+    if (!roomName || !organizerName || !organizerCity || !budget || Number(budget) <= 0 || !currency || !revealDate) {
+      errEl.textContent = 'Please fill in all required fields (including your city and a valid gift budget).';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const res = DataService.createRoom({
+      roomName,
+      organizerName,
+      organizerCity,
+      organizerAddress,
+      budget,
+      currency,
+      revealDate,
+      note
+    });
+    if (!res.ok) {
+      errEl.textContent = res.error;
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    lastCreatedRoom = res.room;
+    e.target.reset();
+    closeModal('modal-create-room');
+    document.getElementById('generated-room-code').textContent = res.room.invitationCode;
+    openModal('modal-room-success');
+    renderRoomDashboard();
+  });
+
+  // Room Success Modal Actions
+  document.getElementById('btn-copy-generated-code').addEventListener('click', () => {
+    if (lastCreatedRoom) {
+      copyTextToClipboard(lastCreatedRoom.invitationCode, 'Room code copied!');
+    }
+  });
+
+  document.getElementById('btn-share-invitation').addEventListener('click', async () => {
+    if (!lastCreatedRoom) return;
+    const shareText = `You're invited to "${lastCreatedRoom.roomName}" on Secret Santa! Use invitation code ${lastCreatedRoom.invitationCode} to join.`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Secret Santa Invitation', text: shareText });
+      } catch {
+        // User cancelled share dialog
+      }
+    } else {
+      copyTextToClipboard(shareText, 'Invitation copied to clipboard!');
+    }
+  });
+
+  document.getElementById('btn-go-to-dashboard').addEventListener('click', () => {
+    closeModal('modal-room-success');
+    document.getElementById('room-dashboard').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  // Join Room Form
+  document.getElementById('form-join-room').addEventListener('submit', e => {
+    e.preventDefault();
+    const code = document.getElementById('join-code').value.trim();
+    const participantName = document.getElementById('join-name').value.trim();
+    const city = document.getElementById('join-city').value.trim();
+    const address = document.getElementById('join-address').value.trim();
+    const errEl = document.getElementById('join-room-error');
+
+    if (!code || !participantName || !city) {
+      errEl.textContent = 'Please enter the room invitation code, your name, and your city.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const res = DataService.joinRoom({ code, participantName, city, address });
+    if (!res.ok) {
+      errEl.textContent = res.error;
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    errEl.classList.add('hidden');
+    closeModal('modal-join-room');
+    renderRoomDashboard();
+    showToast(res.alreadyJoined ? `Welcome back to ${res.room.roomName}!` : `You joined ${res.room.roomName}!`);
+    document.getElementById('room-dashboard').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  // Dashboard Actions
+  document.getElementById('btn-dash-copy-code').addEventListener('click', () => {
+    const code = document.getElementById('dash-room-code').textContent;
+    copyTextToClipboard(code, 'Room invitation code copied!');
+  });
+
+  document.getElementById('btn-switch-room').addEventListener('click', () => {
+    DataService.setActiveRoomId(null);
+    renderRoomDashboard();
+    showToast('Closed room view. You can create or join another room anytime.');
+  });
+
+  // Save Exclusions
+  document.getElementById('btn-save-exclusions').addEventListener('click', () => {
+    const session = DataService.getSession();
+    const roomId = DataService.getActiveRoomId();
+    if (!session || !roomId) return;
+
+    const checkedBoxes = Array.from(
+      document.querySelectorAll('#exclusions-list input[type="checkbox"]:checked')
+    ).map(cb => cb.value);
+
+    const res = DataService.saveExclusions(roomId, session.id, checkedBoxes);
+    if (!res.ok) {
+      showToast(res.error, 'error');
+      return;
+    }
+
+    renderRoomDashboard();
+    showToast('Your gift exclusions have been saved.');
+  });
+
+  // Start Secret Santa Draw
+  document.getElementById('btn-start-draw').addEventListener('click', () => {
+    const session = DataService.getSession();
+    const roomId = DataService.getActiveRoomId();
+    const room = DataService.getRoomById(roomId);
+    const alertEl = document.getElementById('draw-validation-msg');
+    const readyCheck = document.getElementById('organizer-ready-check');
+
+    alertEl.classList.add('hidden');
+    if (!room || !session || room.organizerId !== session.id) return;
+
+    if (room.participants.length < 2) {
+      alertEl.textContent = 'At least 2 participants must join the room before starting the draw.';
+      alertEl.classList.remove('hidden');
+      return;
+    }
+
+    const incomplete = room.participants.filter(p => !p.wishlistCompleted || p.wishlistCount < 4);
+    if (incomplete.length > 0) {
+      const names = incomplete.map(p => p.name).join(', ');
+      alertEl.textContent = `Every participant must complete at least 4 wishlist items before the draw. Waiting on: ${names}.`;
+      alertEl.classList.remove('hidden');
+      return;
+    }
+
+    if (!readyCheck.checked) {
+      alertEl.textContent = 'Please confirm that everyone has joined and is ready before starting the draw.';
+      alertEl.classList.remove('hidden');
+      return;
+    }
+
+    const assignments = DrawEngine.computeAssignments(room.participants);
+    if (!assignments) {
+      alertEl.textContent =
+        'No valid Secret Santa assignment is possible with the current exclusions. Please ask participants to review their exclusions and try again.';
+      alertEl.classList.remove('hidden');
+      return;
+    }
+
+    DataService.saveDrawAssignments(room.id, assignments);
+
+    const animState = document.getElementById('draw-animating-state');
+    const doneState = document.getElementById('draw-complete-state');
+    animState.classList.remove('hidden');
+    doneState.classList.add('hidden');
+    openModal('modal-draw-reveal');
+
+    setTimeout(() => {
+      const myRecipientId = assignments[session.id];
+      const recipient = room.participants.find(p => p.userId === myRecipientId);
+      document.getElementById('modal-revealed-name').textContent = recipient ? recipient.name : 'Your Match';
+      animState.classList.add('hidden');
+      doneState.classList.remove('hidden');
+      renderRoomDashboard();
+    }, 1500);
+  });
+
+  // View Assigned Recipient's Wishlist & Delivery Location
+  document.getElementById('btn-view-recipient-wishlist').addEventListener('click', () => {
+    const session = DataService.getSession();
+    const room = DataService.getRoomById(DataService.getActiveRoomId());
+    if (!session || !room || room.drawStatus !== 'completed') return;
+
+    const recipientId = room.assignments[session.id];
+    const recipient = room.participants.find(p => p.userId === recipientId);
+    if (!recipient) return;
+
+    const wl = DataService.getWishlistByOwner(recipientId);
+    const items = wl.items.filter(Boolean);
+    document.getElementById('recipient-wl-title').textContent = `${recipient.name}'s Wishlist`;
+
+    const shippingEl = document.getElementById('recipient-shipping-card');
+    shippingEl.innerHTML = `
+      <div><strong><i class="fa-solid fa-location-dot"></i> City:</strong> <span class="ship-city"></span></div>
+      <div><strong><i class="fa-solid fa-house"></i> Delivery Address:</strong> <span class="ship-address"></span></div>
+    `;
+    shippingEl.querySelector('.ship-city').textContent = recipient.city || 'Not provided';
+    shippingEl.querySelector('.ship-address').textContent =
+      recipient.address ? recipient.address : 'Not provided (check with organizer if needed)';
+
+    const container = document.getElementById('recipient-wishlist-items');
+    container.innerHTML = '';
+
+    if (items.length === 0) {
+      container.innerHTML = '<p class="card-helper-text">No wishlist items found yet.</p>';
+    } else {
+      items.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'recipient-wish-card';
+        card.innerHTML = `
+          <h4 class="rw-name"></h4>
+          <p class="rw-desc"></p>
+          <div class="recipient-wish-meta"></div>
+        `;
+        card.querySelector('.rw-name').textContent = item.name;
+        card.querySelector('.rw-desc').textContent = item.description || 'No additional notes.';
+        const meta = card.querySelector('.recipient-wish-meta');
+        if (item.price) {
+          const span = document.createElement('span');
+          span.textContent = `Est. ${item.price}`;
+          meta.appendChild(span);
+        }
+        if (item.url) {
+          const link = document.createElement('a');
+          link.href = item.url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = 'View Product Link';
+          link.style.textDecoration = 'underline';
+          meta.appendChild(link);
+        }
+        container.appendChild(card);
+      });
+    }
+
+    openModal('modal-recipient-wishlist');
+  });
+
+  // Wishlist Item Form
+  document.getElementById('form-wishlist-item').addEventListener('submit', e => {
+    e.preventDefault();
+    const index = Number(document.getElementById('wish-slot-index').value);
+    const name = document.getElementById('wish-name').value.trim();
+    const description = document.getElementById('wish-desc').value.trim();
+    const price = document.getElementById('wish-price').value.trim();
+    const url = document.getElementById('wish-url').value.trim();
+    const errEl = document.getElementById('wish-error');
+
+    if (!name) {
+      errEl.textContent = 'Please enter a gift name.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    DataService.saveWishlistSlot(index, { name, description, price, url });
+    closeModal('modal-wishlist-item');
+    renderWishlist();
+    renderRoomDashboard();
+    showToast(`Gift Box #${index + 1} updated!`);
+  });
+
+  document.getElementById('btn-delete-wish').addEventListener('click', () => {
+    const index = Number(document.getElementById('wish-slot-index').value);
+    DataService.saveWishlistSlot(index, null);
+    closeModal('modal-wishlist-item');
+    renderWishlist();
+    renderRoomDashboard();
+    showToast(`Gift Box #${index + 1} cleared.`);
+  });
+
+  document.getElementById('btn-complete-wishlist').addEventListener('click', () => {
+    const res = DataService.markWishlistComplete();
+    if (!res.ok) {
+      showToast(res.error, 'error');
+      return;
+    }
+    renderWishlist();
+    renderRoomDashboard();
+    showToast('Your wishlist is marked complete and ready for the draw!');
+  });
+
+  // FAQ Accordion
+  document.querySelectorAll('.faq-question').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const item = btn.closest('.faq-item');
+      const answer = item.querySelector('.faq-answer');
+      const isOpen = item.classList.toggle('open');
+      btn.setAttribute('aria-expanded', String(isOpen));
+      answer.style.maxHeight = isOpen ? `${answer.scrollHeight}px` : '0';
+    });
+  });
+});
