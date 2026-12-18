@@ -1,17 +1,21 @@
 
 """
 Secret Santa - AWS Lambda API
-Purpose: Validate room creation requests using validators.py
+Creates and stores Secret Santa rooms in DynamoDB.
 """
 
 import json
+import random
+import string
+import uuid
+from datetime import datetime, timezone
+from decimal import Decimal
 
 from validators import validate_create_room
+from db import save_item
 
 
 def create_response(status_code, data):
-    """Return a JSON response compatible with API Gateway HTTP API."""
-
     return {
         "statusCode": status_code,
         "headers": {
@@ -24,11 +28,16 @@ def create_response(status_code, data):
     }
 
 
+def generate_room_code():
+    """Generate a room invitation code."""
+    characters = string.ascii_uppercase + string.digits
+    suffix = "".join(random.choices(characters, k=5))
+    return f"SANTA-{suffix}"
+
+
 def lambda_handler(event, context):
-    """Main Lambda entry point."""
 
     try:
-        # Get HTTP method (HTTP API payload format 2.0 or REST API)
         method = (
             event.get("requestContext", {})
             .get("http", {})
@@ -36,21 +45,18 @@ def lambda_handler(event, context):
             or event.get("httpMethod")
         )
 
-        # Handle CORS preflight
         if method == "OPTIONS":
             return create_response(200, {
                 "success": True,
                 "message": "CORS preflight successful"
             })
 
-        # Only allow POST for this validation endpoint
         if method != "POST":
             return create_response(405, {
                 "success": False,
                 "message": "Method not allowed. Use POST."
             })
 
-        # Read the request body
         raw_body = event.get("body")
 
         if not raw_body:
@@ -59,7 +65,6 @@ def lambda_handler(event, context):
                 "message": "Request body is required."
             })
 
-        # Decode JSON body
         try:
             body = json.loads(raw_body)
         except (json.JSONDecodeError, TypeError):
@@ -68,27 +73,54 @@ def lambda_handler(event, context):
                 "message": "Request body must contain valid JSON."
             })
 
-        # Validate room details
-        validated_data = validate_create_room(body)
+        room = validate_create_room(body)
 
-        # Return validated data
-        return create_response(200, {
+        # Generate a unique invitation code.
+        room_code = generate_room_code()
+
+        # Create the DynamoDB record.
+        room_item = {
+            "PK": f"ROOM#{room_code}",
+            "SK": "METADATA",
+            "room_id": str(uuid.uuid4()),
+            "room_code": room_code,
+            "room_name": room["room_name"],
+            "organizer_name": room["organizer_name"],
+            "budget": Decimal(str(room["budget"])),
+            "currency": room["currency"],
+            "reveal_date": room["reveal_date"],
+            "note": room["note"],
+            "status": "OPEN",
+            "created_at": datetime.now(
+                timezone.utc
+            ).isoformat()
+        }
+
+        # Save the room in DynamoDB.
+        save_item(room_item)
+
+        return create_response(201, {
             "success": True,
-            "message": "Room details passed backend validation!",
-            "validated_data": validated_data
+            "message": "Secret Santa room created successfully!",
+            "room_code": room_code,
+            "room": {
+                "room_name": room["room_name"],
+                "organizer_name": room["organizer_name"],
+                "budget": room["budget"],
+                "currency": room["currency"],
+                "reveal_date": room["reveal_date"],
+                "status": "OPEN"
+            }
         })
 
     except ValueError as error:
-        # Expected validation errors
         return create_response(400, {
             "success": False,
             "message": str(error)
         })
 
     except Exception:
-        # Do not expose internal exception details to users
-        print("Unexpected error while validating room request.")
-
+        print("Unexpected error while creating room.")
         return create_response(500, {
             "success": False,
             "message": "An internal server error occurred."
