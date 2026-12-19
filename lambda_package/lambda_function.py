@@ -313,17 +313,26 @@ def join_room(room_code, body):
             "message": "Room not found. Check your invitation code."
         })
 
-    # Check if this account already joined the room (prevents duplicate rows)
+    # Check if this account already joined the room (handles both new and older rooms)
     existing_items = query_room(participant["room_code"])
     for item in existing_items:
         if item.get("SK", "").startswith("PARTICIPANT#"):
             same_user = user_id and item.get("user_id") == user_id
             same_name = (
-                not user_id
+                (not user_id or not item.get("user_id"))
                 and item.get("participant_name", "").strip().lower()
                 == participant["participant_name"].strip().lower()
             )
             if same_user or same_name:
+                # Backfill user_id on older participant rows if missing
+                if user_id and not item.get("user_id"):
+                    update_item(
+                        pk=item["PK"],
+                        sk=item["SK"],
+                        update_expression="SET user_id = :uid",
+                        expression_values={":uid": user_id}
+                    )
+
                 return create_response(200, {
                     "success": True,
                     "already_joined": True,

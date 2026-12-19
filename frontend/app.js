@@ -1,21 +1,21 @@
 /**
- * Secret Santa — Interactive Frontend Application
- * Connected to AWS Serverless Backend (API Gateway + Lambda + DynamoDB)
- * for Authentication, Room Creation, Joining, and Live Room Lobby.
+ * Secret Santa — Full-Stack Serverless Frontend Application
+ * Connected to AWS API Gateway + Python Lambda + DynamoDB
+ * Features: Auth, Idempotent Room Join, Auto-Restore Room on Login,
+ *           10-Box Wishlists, Exclusions, Server-Side Draw, and Match Reveal.
  */
 
 'use strict';
 
 /* ==========================================================================
-   1. DataService (AWS API + localStorage Hybrid Layer)
+   1. DataService (Live AWS Serverless API Layer)
    ========================================================================== */
 const STORAGE_KEYS = {
-  USERS: 'ss_users_v1',
   SESSION: 'ss_session_v1',
-  ROOMS: 'ss_rooms_v1',
   WISHLISTS: 'ss_wishlists_v1',
   ACTIVE_ROOM: 'ss_active_room_v1',
-  ACTIVE_PARTICIPANT: 'ss_active_participant_v1'
+  ACTIVE_PARTICIPANT: 'ss_active_participant_v1',
+  USER_ROOMS: 'ss_user_rooms_v1'
 };
 
 const API_BASE_URL = 'https://8d0npfgnka.execute-api.ap-southeast-2.amazonaws.com';
@@ -41,7 +41,7 @@ const DataService = {
     localStorage.setItem(key, JSON.stringify(value));
   },
 
-  /* --- Authentication (Wired to Live AWS API Gateway + Lambda + DynamoDB) --- */
+  /* --- Authentication --- */
   async registerUser({ fullName, email, password }) {
     try {
       const response = await fetch(`${API_BASE_URL}/auth/register`, {
@@ -68,7 +68,7 @@ const DataService = {
       return { ok: true, user };
     } catch (err) {
       console.error('Register error:', err);
-      return { ok: false, error: 'Network error while creating account. Check your connection or CORS settings.' };
+      return { ok: false, error: 'Network error while creating account.' };
     }
   },
 
@@ -94,10 +94,11 @@ const DataService = {
         email: data.user.email
       };
       this.setSession(user);
+      this.restoreUserRoom(user.id);
       return { ok: true, user };
     } catch (err) {
       console.error('Login error:', err);
-      return { ok: false, error: 'Network error while signing in. Check your connection or CORS settings.' };
+      return { ok: false, error: 'Network error while signing in.' };
     }
   },
 
@@ -116,7 +117,26 @@ const DataService = {
     localStorage.removeItem(STORAGE_KEYS.ACTIVE_PARTICIPANT);
   },
 
-  /* --- Wishlists (10 slots per user - localStorage until Item #9) --- */
+  rememberUserRoom(userId, roomCode, participantId) {
+    if (!userId || !roomCode) return;
+    const map = this._read(STORAGE_KEYS.USER_ROOMS, {});
+    map[userId] = { roomCode, participantId: participantId || '' };
+    this._write(STORAGE_KEYS.USER_ROOMS, map);
+  },
+
+  restoreUserRoom(userId) {
+    if (!userId) return;
+    const map = this._read(STORAGE_KEYS.USER_ROOMS, {});
+    const saved = map[userId];
+    if (saved && saved.roomCode) {
+      this.setActiveRoomId(saved.roomCode);
+      if (saved.participantId) {
+        this.setActiveParticipantId(saved.participantId);
+      }
+    }
+  },
+
+  /* --- Wishlists (10 slots, synced to DynamoDB when inside a room) --- */
   _getWishlistKey() {
     const user = this.getSession();
     return user ? user.id : 'guest';
@@ -134,25 +154,27 @@ const DataService = {
     return this.getWishlistByOwner(this._getWishlistKey());
   },
 
+  _saveLocalWishlist(ownerId, wishlist) {
+    const all = this._read(STORAGE_KEYS.WISHLISTS, {});
+    all[ownerId] = wishlist;
+    this._write(STORAGE_KEYS.WISHLISTS, all);
+  },
+
   saveWishlistSlot(slotIndex, itemData) {
     const ownerId = this._getWishlistKey();
-    const all = this._read(STORAGE_KEYS.WISHLISTS, {});
-    const current = all[ownerId] || { items: Array(10).fill(null), completed: false };
+    const current = this.getWishlistByOwner(ownerId);
     current.items[slotIndex] = itemData;
     const filledCount = current.items.filter(Boolean).length;
     if (filledCount < 4) {
       current.completed = false;
     }
-    all[ownerId] = current;
-    this._write(STORAGE_KEYS.WISHLISTS, all);
-    this.syncUserWishlistToRooms(ownerId);
+    this._saveLocalWishlist(ownerId, current);
     return current;
   },
 
   markWishlistComplete() {
     const ownerId = this._getWishlistKey();
-    const all = this._read(STORAGE_KEYS.WISHLISTS, {});
-    const current = all[ownerId] || { items: Array(10).fill(null), completed: false };
+    const current = this.getWishlistByOwner(ownerId);
     const filledCount = current.items.filter(Boolean).length;
     if (filledCount < 4) {
       return {
@@ -161,42 +183,40 @@ const DataService = {
       };
     }
     current.completed = true;
-    all[ownerId] = current;
-    this._write(STORAGE_KEYS.WISHLISTS, all);
-    this.syncUserWishlistToRooms(ownerId);
+    this._saveLocalWishlist(ownerId, current);
     return { ok: true, wishlist: current };
   },
 
-  syncUserWishlistToRooms(userId) {
-    if (!userId || userId === 'guest') return;
-    const wl = this.getWishlistByOwner(userId);
-    const filledCount = wl.items.filter(Boolean).length;
-    const rooms = this.getRooms();
-    let changed = false;
+  async syncWishlistToBackend(wishlist) {
+    const roomCode = this.getActiveRoomId();
+    const participantId = this.getActiveParticipantId();
+    if (!roomCode || !participantId) return { ok: true, skipped: true };
 
-    rooms.forEach(room => {
-      const p = room.participants.find(item => item.userId === userId);
-      if (p) {
-        p.wishlistCount = filledCount;
-        p.wishlistCompleted = wl.completed && filledCount >= 4;
-        changed = true;
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/rooms/${encodeURIComponent(roomCode)}/participants/${encodeURIComponent(participantId)}/wishlist`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            items: wishlist.items,
+            completed: Boolean(wishlist.completed)
+          })
+        }
+      );
+
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { ok: false, error: data.message || 'Could not save wishlist to server.' };
       }
-    });
-
-    if (changed) {
-      this._write(STORAGE_KEYS.ROOMS, rooms);
+      return { ok: true, wishlist: data.wishlist };
+    } catch (err) {
+      console.error('Wishlist sync error:', err);
+      return { ok: false, error: 'Network error while saving wishlist.' };
     }
   },
 
-  /* --- Rooms (Wired to Live AWS API Gateway + Lambda + DynamoDB) --- */
-  getRooms() {
-    return this._read(STORAGE_KEYS.ROOMS, []);
-  },
-
-  getRoomById(roomId) {
-    return this.getRooms().find(r => r.id === roomId) || null;
-  },
-
+  /* --- Rooms, Exclusions, Draw & Match Reveal --- */
   setActiveRoomId(roomCode) {
     if (roomCode) {
       localStorage.setItem(STORAGE_KEYS.ACTIVE_ROOM, roomCode);
@@ -234,14 +254,15 @@ const DataService = {
       note: apiRoom.note || '',
       invitationCode: apiRoom.room_code,
       drawStatus: apiRoom.status === 'DRAWN' ? 'completed' : 'pending',
-      assignments: apiRoom.assignments || {},
       participants: (apiRoom.participants || []).map(p => ({
         userId: p.participant_id,
+        accountUserId: p.user_id || '',
         name: p.participant_name,
         city: p.city || '',
         address: p.address || '',
         isOrganizer: Boolean(p.is_organizer),
-        wishlistCount: p.wishlist_count || 0,
+        wishlistItems: Array.isArray(p.wishlist_items) ? p.wishlist_items : Array(10).fill(null),
+        wishlistCount: Number(p.wishlist_count || 0),
         wishlistCompleted: Boolean(p.wishlist_completed),
         exclusions: p.exclusions || [],
         joinedAt: p.joined_at
@@ -273,6 +294,7 @@ const DataService = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          user_id: session.id,
           room_name: roomName.trim(),
           organizer_name: organizerName.trim(),
           organizer_city: organizerCity.trim(),
@@ -289,16 +311,23 @@ const DataService = {
         return { ok: false, error: data.message || 'Could not create room.' };
       }
 
+      const participantId = data.participant ? data.participant.participant_id : '';
       this.setActiveRoomId(data.room_code);
-      if (data.participant && data.participant.participant_id) {
-        this.setActiveParticipantId(data.participant.participant_id);
+      if (participantId) {
+        this.setActiveParticipantId(participantId);
+      }
+      this.rememberUserRoom(session.id, data.room_code, participantId);
+
+      const currentWl = this.getCurrentWishlist();
+      if (currentWl.items.some(Boolean)) {
+        await this.syncWishlistToBackend(currentWl);
       }
 
       const fullRoom = await this.getRoom(data.room_code);
       return { ok: true, room: fullRoom || this._normalizeRoom(data.room) };
     } catch (err) {
       console.error('Create room error:', err);
-      return { ok: false, error: 'Network error while creating room. Check your connection or CORS settings.' };
+      return { ok: false, error: 'Network error while creating room.' };
     }
   },
 
@@ -312,6 +341,7 @@ const DataService = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          user_id: session.id,
           participant_name: participantName.trim(),
           city: city.trim(),
           address: (address || '').trim()
@@ -323,111 +353,96 @@ const DataService = {
         return { ok: false, error: data.message || 'Could not join room.' };
       }
 
+      const participantId = data.participant ? data.participant.participant_id : '';
       this.setActiveRoomId(cleanCode);
-      if (data.participant && data.participant.participant_id) {
-        this.setActiveParticipantId(data.participant.participant_id);
+      if (participantId) {
+        this.setActiveParticipantId(participantId);
+      }
+      this.rememberUserRoom(session.id, cleanCode, participantId);
+
+      if (!data.already_joined) {
+        const currentWl = this.getCurrentWishlist();
+        if (currentWl.items.some(Boolean)) {
+          await this.syncWishlistToBackend(currentWl);
+        }
       }
 
       const fullRoom = await this.getRoom(cleanCode);
-      return { ok: true, room: fullRoom };
+      return { ok: true, room: fullRoom, alreadyJoined: Boolean(data.already_joined) };
     } catch (err) {
       console.error('Join room error:', err);
-      return { ok: false, error: 'Network error while joining room. Check your connection or CORS settings.' };
+      return { ok: false, error: 'Network error while joining room.' };
     }
   },
 
-  saveExclusions(roomId, userId, excludedUserIds) {
-    const rooms = this.getRooms();
-    const room = rooms.find(r => r.id === roomId);
-    if (!room) return { ok: false, error: 'Exclusions API will be wired in Item #9.' };
-    if (room.drawStatus === 'completed') {
-      return { ok: false, error: 'Exclusions cannot be changed after the draw.' };
-    }
-
-    const participant = room.participants.find(p => p.userId === userId);
-    if (!participant) return { ok: false, error: 'Participant not found.' };
-
-    const otherCount = room.participants.length - 1;
-    const filtered = excludedUserIds.filter(id => id !== userId);
-    if (otherCount > 0 && filtered.length >= otherCount) {
-      return { ok: false, error: 'You cannot exclude every other participant in the room.' };
-    }
-
-    participant.exclusions = filtered;
-    this._write(STORAGE_KEYS.ROOMS, rooms);
-    return { ok: true, room };
-  },
-
-  saveDrawAssignments(roomId, assignments) {
-    const rooms = this.getRooms();
-    const room = rooms.find(r => r.id === roomId);
-    if (!room) return { ok: false, error: 'Room not found.' };
-    room.assignments = assignments;
-    room.drawStatus = 'completed';
-    this._write(STORAGE_KEYS.ROOMS, rooms);
-    return { ok: true, room };
-  }
-};
-
-/* ==========================================================================
-   2. DrawEngine (Randomized Backtracking Secret Santa Algorithm)
-   ========================================================================== */
-const DrawEngine = {
-  shuffle(array) {
-    const arr = [...array];
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
-  },
-
-  computeAssignments(participants) {
-    if (participants.length < 2) return null;
-
-    const givers = [...participants].sort((a, b) => {
-      const aEx = (a.exclusions || []).length;
-      const bEx = (b.exclusions || []).length;
-      return bEx - aEx;
-    });
-
-    const usedReceivers = new Set();
-    const assignment = {};
-
-    const backtrack = index => {
-      if (index === givers.length) return true;
-
-      const giver = givers[index];
-      const excluded = new Set(giver.exclusions || []);
-
-      const candidates = this.shuffle(
-        participants.filter(
-          p => p.userId !== giver.userId && !excluded.has(p.userId) && !usedReceivers.has(p.userId)
-        )
+  async saveExclusions(roomCode, participantId, excludedUserIds) {
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/rooms/${encodeURIComponent(roomCode)}/participants/${encodeURIComponent(participantId)}/exclusions`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            exclusions: excludedUserIds
+          })
+        }
       );
 
-      for (const candidate of candidates) {
-        assignment[giver.userId] = candidate.userId;
-        usedReceivers.add(candidate.userId);
-
-        if (backtrack(index + 1)) return true;
-
-        delete assignment[giver.userId];
-        usedReceivers.delete(candidate.userId);
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { ok: false, error: data.message || 'Could not save exclusions.' };
       }
+      return { ok: true, exclusions: data.exclusions };
+    } catch (err) {
+      console.error('Save exclusions error:', err);
+      return { ok: false, error: 'Network error while saving exclusions.' };
+    }
+  },
 
-      return false;
-    };
+  async runDraw(roomCode, organizerId) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/rooms/${encodeURIComponent(roomCode)}/draw`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          organizer_id: organizerId
+        })
+      });
 
-    return backtrack(0) ? assignment : null;
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { ok: false, error: data.message || 'Could not complete the Secret Santa draw.' };
+      }
+      return { ok: true, data };
+    } catch (err) {
+      console.error('Run draw error:', err);
+      return { ok: false, error: 'Network error while running the draw.' };
+    }
+  },
+
+  async getMatch(roomCode, participantId) {
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/rooms/${encodeURIComponent(roomCode)}/participants/${encodeURIComponent(participantId)}/match`
+      );
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { ok: false, error: data.message || 'Could not load your Secret Santa match.' };
+      }
+      return { ok: true, match: data.match };
+    } catch (err) {
+      console.error('Get match error:', err);
+      return { ok: false, error: 'Network error while fetching your match.' };
+    }
   }
 };
 
 /* ==========================================================================
-   3. Application State & UI Helpers
+   2. Application State & UI Helpers
    ========================================================================== */
 let pendingAuthAction = null;
 let lastCreatedRoom = null;
+let cachedMatch = null;
 
 function showToast(message, type = 'success') {
   const container = document.getElementById('toast-container');
@@ -477,7 +492,7 @@ async function copyTextToClipboard(text, successMsg = 'Copied to clipboard!') {
 }
 
 /* ==========================================================================
-   4. Permanent Christmas Countdown Widget (Target: Dec 25, 2026)
+   3. Permanent Christmas Countdown Widget (Target: Dec 25, 2026)
    ========================================================================== */
 function initCountdown() {
   const target = new Date('2026-12-25T00:00:00').getTime();
@@ -511,7 +526,7 @@ function initCountdown() {
 }
 
 /* ==========================================================================
-   5. Lively Falling Snowflakes Animation
+   4. Lively Falling Snowflakes Animation
    ========================================================================== */
 function initSnowfall() {
   const canvas = document.getElementById('snow-canvas');
@@ -567,7 +582,7 @@ function initSnowfall() {
 }
 
 /* ==========================================================================
-   6. Wishlist Rendering & Interaction (10 Gift Boxes)
+   5. Wishlist Rendering & Interaction (10 Gift Boxes)
    ========================================================================== */
 function renderWishlist() {
   const grid = document.getElementById('wishlist-grid');
@@ -598,7 +613,10 @@ function renderWishlist() {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = `gift-box-card ${item ? 'filled' : ''}`;
-    card.setAttribute('aria-label', item ? `Edit gift box ${index + 1}: ${item.name}` : `Add wish to gift box ${index + 1}`);
+    card.setAttribute(
+      'aria-label',
+      item ? `Edit gift box ${index + 1}: ${item.name}` : `Add wish to gift box ${index + 1}`
+    );
 
     if (item) {
       card.innerHTML = `
@@ -628,7 +646,9 @@ function renderWishlist() {
 function openWishlistModal(index, item) {
   document.getElementById('wish-slot-index').value = index;
   document.getElementById('wishlist-box-label').textContent = `Gift Box #${index + 1}`;
-  document.getElementById('wishlist-modal-title').textContent = item ? 'Edit Your Christmas Wish' : 'Add a Christmas Wish';
+  document.getElementById('wishlist-modal-title').textContent = item
+    ? 'Edit Your Christmas Wish'
+    : 'Add a Christmas Wish';
   document.getElementById('wish-name').value = item ? item.name : '';
   document.getElementById('wish-desc').value = item ? item.description : '';
   document.getElementById('wish-price').value = item ? item.price : '';
@@ -641,7 +661,7 @@ function openWishlistModal(index, item) {
 }
 
 /* ==========================================================================
-   7. Auth UI & Live Room Dashboard Rendering
+   6. Auth UI & Live Room Dashboard Rendering
    ========================================================================== */
 function updateAuthUI() {
   const session = DataService.getSession();
@@ -682,6 +702,7 @@ async function renderRoomDashboard() {
   if (!session || !activeRoomCode) {
     section.classList.add('hidden');
     navRoomItem.classList.add('hidden');
+    cachedMatch = null;
     return;
   }
 
@@ -689,11 +710,15 @@ async function renderRoomDashboard() {
   if (!room) {
     section.classList.add('hidden');
     navRoomItem.classList.add('hidden');
+    cachedMatch = null;
     return;
   }
 
   const currentParticipant =
-    room.participants.find(p => p.userId === activeParticipantId) || room.participants[0];
+    room.participants.find(p => p.userId === activeParticipantId) ||
+    room.participants.find(p => p.accountUserId && p.accountUserId === session.id) ||
+    room.participants[0];
+
   if (!currentParticipant) {
     section.classList.add('hidden');
     navRoomItem.classList.add('hidden');
@@ -701,13 +726,27 @@ async function renderRoomDashboard() {
   }
 
   const myParticipantId = currentParticipant.userId;
+  if (myParticipantId !== activeParticipantId) {
+    DataService.setActiveParticipantId(myParticipantId);
+    DataService.rememberUserRoom(session.id, activeRoomCode, myParticipantId);
+  }
+
+  if (currentParticipant.wishlistItems && currentParticipant.wishlistItems.some(Boolean)) {
+    const padded = Array.from({ length: 10 }, (_, i) => currentParticipant.wishlistItems[i] || null);
+    DataService._saveLocalWishlist(session.id, {
+      items: padded,
+      completed: currentParticipant.wishlistCompleted
+    });
+    renderWishlist();
+  }
 
   section.classList.remove('hidden');
   navRoomItem.classList.remove('hidden');
 
   const symbol = CURRENCY_SYMBOLS[room.currency] || '$';
   document.getElementById('dash-room-name').textContent = room.roomName;
-  document.getElementById('dash-room-note').textContent = room.note || 'Gather your wishes and get ready for a joyful gift exchange.';
+  document.getElementById('dash-room-note').textContent =
+    room.note || 'Gather your wishes and get ready for a joyful gift exchange.';
   document.getElementById('dash-room-code').textContent = room.invitationCode;
   document.getElementById('dash-budget').textContent = `${symbol}${room.budget} (${room.currency})`;
   document.getElementById('dash-reveal-date').textContent = formatDate(room.revealDate);
@@ -787,7 +826,8 @@ async function renderRoomDashboard() {
     });
   }
 
-  document.getElementById('btn-save-exclusions').disabled = room.drawStatus === 'completed' || otherParticipants.length === 0;
+  document.getElementById('btn-save-exclusions').disabled =
+    room.drawStatus === 'completed' || otherParticipants.length === 0;
 
   const orgCard = document.getElementById('organizer-controls-card');
   const startDrawBtn = document.getElementById('btn-start-draw');
@@ -803,21 +843,27 @@ async function renderRoomDashboard() {
   }
 
   const banner = document.getElementById('draw-result-banner');
-  if (room.drawStatus === 'completed' && room.assignments && room.assignments[myParticipantId]) {
-    const recipientId = room.assignments[myParticipantId];
-    const recipient = room.participants.find(p => p.userId === recipientId);
-    if (recipient) {
-      document.getElementById('assigned-recipient-name').textContent = recipient.name;
-      document.getElementById('assigned-reveal-date').textContent = formatDate(room.revealDate);
+  if (room.drawStatus === 'completed') {
+    const matchRes = await DataService.getMatch(room.invitationCode, myParticipantId);
+    if (matchRes.ok && matchRes.match) {
+      cachedMatch = matchRes.match;
+      document.getElementById('assigned-recipient-name').textContent = matchRes.match.participant_name;
+      document.getElementById('assigned-reveal-date').textContent = formatDate(
+        matchRes.match.reveal_date || room.revealDate
+      );
       banner.classList.remove('hidden');
+    } else {
+      cachedMatch = null;
+      banner.classList.add('hidden');
     }
   } else {
+    cachedMatch = null;
     banner.classList.add('hidden');
   }
 }
 
 /* ==========================================================================
-   8. Event Listeners & Initialization
+   7. Event Listeners & Initialization
    ========================================================================== */
 document.addEventListener('DOMContentLoaded', () => {
   initCountdown();
@@ -877,11 +923,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btn-logout').addEventListener('click', () => {
     DataService.logout();
+    cachedMatch = null;
     updateAuthUI();
     showToast('You have signed out. Happy holidays!');
   });
 
-  // Register Form (Async -> Live AWS API + Strong Password Validation)
+  // Register Form
   document.getElementById('form-register').addEventListener('submit', async e => {
     e.preventDefault();
     const fullName = document.getElementById('reg-name').value.trim();
@@ -934,7 +981,7 @@ document.addEventListener('DOMContentLoaded', () => {
     handlePendingAuthAction();
   });
 
-  // Sign In Form (Async -> Live AWS API)
+  // Sign In Form
   document.getElementById('form-signin').addEventListener('submit', async e => {
     e.preventDefault();
     const email = document.getElementById('signin-email').value.trim();
@@ -1002,7 +1049,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (requireAuth('join')) openJoinRoomModal();
   });
 
-  // Create Room Form (Async -> Live AWS API)
+  // Create Room Form
   document.getElementById('form-create-room').addEventListener('submit', async e => {
     e.preventDefault();
     const roomName = document.getElementById('room-name').value.trim();
@@ -1072,7 +1119,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('room-dashboard').scrollIntoView({ behavior: 'smooth' });
   });
 
-  // Join Room Form (Async -> Live AWS API)
+  // Join Room Form
   document.getElementById('form-join-room').addEventListener('submit', async e => {
     e.preventDefault();
     const code = document.getElementById('join-code').value.trim();
@@ -1097,7 +1144,9 @@ document.addEventListener('DOMContentLoaded', () => {
     errEl.classList.add('hidden');
     closeModal('modal-join-room');
     await renderRoomDashboard();
-    showToast(`You joined ${res.room.roomName}!`);
+    showToast(
+      res.alreadyJoined ? `Welcome back to ${res.room.roomName}!` : `You joined ${res.room.roomName}!`
+    );
     document.getElementById('room-dashboard').scrollIntoView({ behavior: 'smooth' });
   });
 
@@ -1110,54 +1159,40 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-switch-room').addEventListener('click', () => {
     DataService.setActiveRoomId(null);
     DataService.setActiveParticipantId(null);
+    cachedMatch = null;
     renderRoomDashboard();
     showToast('Closed room view. You can create or join another room anytime.');
   });
 
-  // Save Exclusions
-  document.getElementById('btn-save-exclusions').addEventListener('click', () => {
-    const session = DataService.getSession();
-    const roomId = DataService.getActiveRoomId();
-    if (!session || !roomId) return;
+  // Save Exclusions (Live PUT /exclusions)
+  document.getElementById('btn-save-exclusions').addEventListener('click', async () => {
+    const roomCode = DataService.getActiveRoomId();
+    const participantId = DataService.getActiveParticipantId();
+    if (!roomCode || !participantId) return;
 
     const checkedBoxes = Array.from(
       document.querySelectorAll('#exclusions-list input[type="checkbox"]:checked')
     ).map(cb => cb.value);
 
-    const res = DataService.saveExclusions(roomId, session.id, checkedBoxes);
+    const res = await DataService.saveExclusions(roomCode, participantId, checkedBoxes);
     if (!res.ok) {
       showToast(res.error, 'error');
       return;
     }
 
-    renderRoomDashboard();
-    showToast('Your gift exclusions have been saved.');
+    await renderRoomDashboard();
+    showToast('Your gift exclusions have been saved!');
   });
 
-  // Start Secret Santa Draw
-  document.getElementById('btn-start-draw').addEventListener('click', () => {
-    const session = DataService.getSession();
-    const roomId = DataService.getActiveRoomId();
-    const room = DataService.getRoomById(roomId);
+  // Start Secret Santa Draw (Live POST /draw + GET /match)
+  document.getElementById('btn-start-draw').addEventListener('click', async () => {
+    const roomCode = DataService.getActiveRoomId();
+    const participantId = DataService.getActiveParticipantId();
     const alertEl = document.getElementById('draw-validation-msg');
     const readyCheck = document.getElementById('organizer-ready-check');
 
     alertEl.classList.add('hidden');
-    if (!room || !session || room.organizerId !== session.id) return;
-
-    if (room.participants.length < 2) {
-      alertEl.textContent = 'At least 2 participants must join the room before starting the draw.';
-      alertEl.classList.remove('hidden');
-      return;
-    }
-
-    const incomplete = room.participants.filter(p => !p.wishlistCompleted || p.wishlistCount < 4);
-    if (incomplete.length > 0) {
-      const names = incomplete.map(p => p.name).join(', ');
-      alertEl.textContent = `Every participant must complete at least 4 wishlist items before the draw. Waiting on: ${names}.`;
-      alertEl.classList.remove('hidden');
-      return;
-    }
+    if (!roomCode || !participantId) return;
 
     if (!readyCheck.checked) {
       alertEl.textContent = 'Please confirm that everyone has joined and is ready before starting the draw.';
@@ -1165,15 +1200,12 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    const assignments = DrawEngine.computeAssignments(room.participants);
-    if (!assignments) {
-      alertEl.textContent =
-        'No valid Secret Santa assignment is possible with the current exclusions. Please ask participants to review their exclusions and try again.';
+    const drawRes = await DataService.runDraw(roomCode, participantId);
+    if (!drawRes.ok) {
+      alertEl.textContent = drawRes.error;
       alertEl.classList.remove('hidden');
       return;
     }
-
-    DataService.saveDrawAssignments(room.id, assignments);
 
     const animState = document.getElementById('draw-animating-state');
     const doneState = document.getElementById('draw-complete-state');
@@ -1181,38 +1213,46 @@ document.addEventListener('DOMContentLoaded', () => {
     doneState.classList.add('hidden');
     openModal('modal-draw-reveal');
 
-    setTimeout(() => {
-      const myRecipientId = assignments[session.id];
-      const recipient = room.participants.find(p => p.userId === myRecipientId);
-      document.getElementById('modal-revealed-name').textContent = recipient ? recipient.name : 'Your Match';
+    const matchRes = await DataService.getMatch(roomCode, participantId);
+
+    setTimeout(async () => {
+      document.getElementById('modal-revealed-name').textContent =
+        matchRes.ok && matchRes.match ? matchRes.match.participant_name : 'Your Match';
       animState.classList.add('hidden');
       doneState.classList.remove('hidden');
-      renderRoomDashboard();
+      await renderRoomDashboard();
     }, 1500);
   });
 
-  // View Assigned Recipient's Wishlist & Delivery Location
-  document.getElementById('btn-view-recipient-wishlist').addEventListener('click', () => {
-    const session = DataService.getSession();
-    const room = DataService.getRoomById(DataService.getActiveRoomId());
-    if (!session || !room || room.drawStatus !== 'completed') return;
+  // View Assigned Recipient's Wishlist & Delivery Location (Live GET /match)
+  document.getElementById('btn-view-recipient-wishlist').addEventListener('click', async () => {
+    const roomCode = DataService.getActiveRoomId();
+    const participantId = DataService.getActiveParticipantId();
+    if (!roomCode || !participantId) return;
 
-    const recipientId = room.assignments[session.id];
-    const recipient = room.participants.find(p => p.userId === recipientId);
-    if (!recipient) return;
+    let match = cachedMatch;
+    if (!match) {
+      const res = await DataService.getMatch(roomCode, participantId);
+      if (!res.ok || !res.match) {
+        showToast(res.error || 'Could not load your match details.', 'error');
+        return;
+      }
+      match = res.match;
+      cachedMatch = match;
+    }
 
-    const wl = DataService.getWishlistByOwner(recipientId);
-    const items = wl.items.filter(Boolean);
-    document.getElementById('recipient-wl-title').textContent = `${recipient.name}'s Wishlist`;
+    const items = (match.wishlist_items || []).filter(Boolean);
+    document.getElementById('recipient-wl-title').textContent = `${match.participant_name}'s Wishlist`;
 
     const shippingEl = document.getElementById('recipient-shipping-card');
     shippingEl.innerHTML = `
       <div><strong><i class="fa-solid fa-location-dot"></i> City:</strong> <span class="ship-city"></span></div>
       <div><strong><i class="fa-solid fa-house"></i> Delivery Address:</strong> <span class="ship-address"></span></div>
     `;
-    shippingEl.querySelector('.ship-city').textContent = recipient.city || 'Not provided';
-    shippingEl.querySelector('.ship-address').textContent =
-      recipient.address ? recipient.address : 'Not provided (check with organizer if needed)';
+    shippingEl.querySelector('.ship-city').textContent = match.city || 'Not provided';
+    shippingEl.querySelector('.ship-address').textContent = match.address
+      ? match.address
+      : 'Not provided (check with organizer if needed)';
 
     const container = document.getElementById('recipient-wishlist-items');
     container.innerHTML = '';
@@ -1252,8 +1292,8 @@ document.addEventListener('DOMContentLoaded', () => {
     openModal('modal-recipient-wishlist');
   });
 
-  // Wishlist Item Form
-  document.getElementById('form-wishlist-item').addEventListener('submit', e => {
+  // Wishlist Item Form (Live PUT /wishlist)
+  document.getElementById('form-wishlist-item').addEventListener('submit', async e => {
     e.preventDefault();
     const index = Number(document.getElementById('wish-slot-index').value);
     const name = document.getElementById('wish-name').value.trim();
@@ -1268,30 +1308,51 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    DataService.saveWishlistSlot(index, { name, description, price, url });
+    const updated = DataService.saveWishlistSlot(index, { name, description, price, url });
     closeModal('modal-wishlist-item');
     renderWishlist();
-    renderRoomDashboard();
-    showToast(`Gift Box #${index + 1} updated!`);
+
+    const syncRes = await DataService.syncWishlistToBackend(updated);
+    if (!syncRes.ok) {
+      showToast(syncRes.error, 'error');
+      return;
+    }
+
+    await renderRoomDashboard();
+    showToast(`Gift Box #${index + 1} saved!`);
   });
 
-  document.getElementById('btn-delete-wish').addEventListener('click', () => {
+  document.getElementById('btn-delete-wish').addEventListener('click', async () => {
     const index = Number(document.getElementById('wish-slot-index').value);
-    DataService.saveWishlistSlot(index, null);
+    const updated = DataService.saveWishlistSlot(index, null);
     closeModal('modal-wishlist-item');
     renderWishlist();
-    renderRoomDashboard();
+
+    const syncRes = await DataService.syncWishlistToBackend(updated);
+    if (!syncRes.ok) {
+      showToast(syncRes.error, 'error');
+      return;
+    }
+
+    await renderRoomDashboard();
     showToast(`Gift Box #${index + 1} cleared.`);
   });
 
-  document.getElementById('btn-complete-wishlist').addEventListener('click', () => {
+  document.getElementById('btn-complete-wishlist').addEventListener('click', async () => {
     const res = DataService.markWishlistComplete();
     if (!res.ok) {
       showToast(res.error, 'error');
       return;
     }
     renderWishlist();
-    renderRoomDashboard();
+
+    const syncRes = await DataService.syncWishlistToBackend(res.wishlist);
+    if (!syncRes.ok) {
+      showToast(syncRes.error, 'error');
+      return;
+    }
+
+    await renderRoomDashboard();
     showToast('Your wishlist is marked complete and ready for the draw!');
   });
 
