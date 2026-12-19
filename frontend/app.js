@@ -1,7 +1,7 @@
 /**
  * Secret Santa — Full-Stack Serverless Frontend Application
- * Connected to AWS API Gateway + Python Lambda + DynamoDB
- * Features: Auth, Idempotent Room Join, Auto-Restore Room on Login,
+ * Connected to AWS API Gateway + Python Lambda + DynamoDB + Amazon Cognito
+ * Features: Cognito Email OTP Auth, Idempotent Room Join, Auto-Restore Room on Login,
  *           10-Box Wishlists, Exclusions, Server-Side Draw, and Match Reveal.
  */
 
@@ -41,7 +41,7 @@ const DataService = {
     localStorage.setItem(key, JSON.stringify(value));
   },
 
-  /* --- Authentication --- */
+  /* --- Authentication (Amazon Cognito + Email OTP) --- */
   async registerUser({ fullName, email, password }) {
     try {
       const response = await fetch(`${API_BASE_URL}/auth/register`, {
@@ -59,6 +59,15 @@ const DataService = {
         return { ok: false, error: data.message || 'Could not create account.' };
       }
 
+      if (data.requires_verification) {
+        return {
+          ok: true,
+          requiresVerification: true,
+          email: email.trim().toLowerCase(),
+          message: data.message
+        };
+      }
+
       const user = {
         id: data.user.user_id,
         fullName: data.user.full_name,
@@ -69,6 +78,47 @@ const DataService = {
     } catch (err) {
       console.error('Register error:', err);
       return { ok: false, error: 'Network error while creating account.' };
+    }
+  },
+
+  async verifyOtp({ email, otp }) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          otp: otp.trim()
+        })
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { ok: false, error: data.message || 'Invalid or expired OTP code.' };
+      }
+      return { ok: true, message: data.message };
+    } catch (err) {
+      console.error('Verify OTP error:', err);
+      return { ok: false, error: 'Network error while verifying OTP.' };
+    }
+  },
+
+  async resendOtp(email) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/resend-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim().toLowerCase() })
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { ok: false, error: data.message || 'Could not resend OTP.' };
+      }
+      return { ok: true, message: data.message };
+    } catch (err) {
+      console.error('Resend OTP error:', err);
+      return { ok: false, error: 'Network error while resending OTP.' };
     }
   },
 
@@ -85,7 +135,12 @@ const DataService = {
 
       const data = await response.json();
       if (!response.ok || !data.success) {
-        return { ok: false, error: data.message || 'Invalid email or password.' };
+        return {
+          ok: false,
+          requiresVerification: Boolean(data.requires_verification),
+          email: email.trim().toLowerCase(),
+          error: data.message || 'Invalid email or password.'
+        };
       }
 
       const user = {
@@ -928,6 +983,14 @@ document.addEventListener('DOMContentLoaded', () => {
     showToast('You have signed out. Happy holidays!');
   });
 
+  function openOtpModal(email) {
+    document.getElementById('otp-email').value = email;
+    document.getElementById('otp-email-display').textContent = email;
+    document.getElementById('otp-code').value = '';
+    document.getElementById('otp-error').classList.add('hidden');
+    openModal('modal-verify-otp');
+  }
+
   // Register Form
   document.getElementById('form-register').addEventListener('submit', async e => {
     e.preventDefault();
@@ -976,6 +1039,13 @@ document.addEventListener('DOMContentLoaded', () => {
     errEl.classList.add('hidden');
     e.target.reset();
     closeModal('modal-register');
+
+    if (res.requiresVerification) {
+      showToast('Verification code sent! Check your email inbox.');
+      openOtpModal(res.email);
+      return;
+    }
+
     updateAuthUI();
     showToast(`Welcome to Secret Santa, ${res.user.fullName}!`);
     handlePendingAuthAction();
@@ -996,6 +1066,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const res = await DataService.loginUser({ email, password });
     if (!res.ok) {
+      if (res.requiresVerification) {
+        closeModal('modal-signin');
+        showToast('Please verify your email with the 6-digit OTP first.', 'error');
+        openOtpModal(res.email);
+        return;
+      }
       errEl.textContent = res.error;
       errEl.classList.remove('hidden');
       return;
@@ -1007,6 +1083,41 @@ document.addEventListener('DOMContentLoaded', () => {
     updateAuthUI();
     showToast(`Welcome back, ${res.user.fullName}!`);
     handlePendingAuthAction();
+  });
+
+  // Verify Email OTP Form
+  document.getElementById('form-verify-otp').addEventListener('submit', async e => {
+    e.preventDefault();
+    const email = document.getElementById('otp-email').value.trim();
+    const otp = document.getElementById('otp-code').value.trim();
+    const errEl = document.getElementById('otp-error');
+
+    if (!otp || otp.length < 6) {
+      errEl.textContent = 'Please enter the 6-digit code from your email.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const res = await DataService.verifyOtp({ email, otp });
+    if (!res.ok) {
+      errEl.textContent = res.error;
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    errEl.classList.add('hidden');
+    closeModal('modal-verify-otp');
+    showToast('Email verified! You can now sign in.');
+    document.getElementById('signin-email').value = email;
+    openModal('modal-signin');
+  });
+
+  // Resend OTP Button
+  document.getElementById('btn-resend-otp').addEventListener('click', async () => {
+    const email = document.getElementById('otp-email').value.trim();
+    if (!email) return;
+    const res = await DataService.resendOtp(email);
+    showToast(res.ok ? res.message : res.error, res.ok ? 'success' : 'error');
   });
 
   function handlePendingAuthAction() {

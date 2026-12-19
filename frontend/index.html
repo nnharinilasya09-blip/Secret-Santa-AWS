@@ -610,10 +610,47 @@
           <input type="password" id="reg-confirm" placeholder="Re-enter your password" required />
         </div>
         <div class="form-error hidden" id="reg-error"></div>
-        <button type="submit" class="btn btn-primary btn-full">Register &amp; Sign In</button>
+        <button type="submit" class="btn btn-primary btn-full">Register &amp; Verify Email</button>
         <p class="modal-switch">
           Already have an account?
           <button type="button" class="text-link" id="switch-to-signin">Sign In</button>
+        </p>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Email OTP Verification -->
+  <div class="modal-overlay hidden" id="modal-verify-otp" role="dialog" aria-modal="true" aria-labelledby="otp-modal-title">
+    <div class="modal-card">
+      <button type="button" class="modal-close" data-close-modal="modal-verify-otp" aria-label="Close modal">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="modal-header">
+        <span class="modal-eyebrow">One-Time Passcode</span>
+        <h3 id="otp-modal-title">Verify Your Email</h3>
+      </div>
+      <p class="card-helper-text">
+        We sent a 6-digit verification code to <strong id="otp-email-display"></strong>.
+      </p>
+      <form id="form-verify-otp" novalidate>
+        <input type="hidden" id="otp-email" />
+        <div class="form-group">
+          <label for="otp-code">6-Digit OTP Code</label>
+          <input
+            type="text"
+            id="otp-code"
+            inputmode="numeric"
+            maxlength="6"
+            placeholder="123456"
+            autocomplete="one-time-code"
+            required
+          />
+        </div>
+        <div class="form-error hidden" id="otp-error"></div>
+        <button type="submit" class="btn btn-primary btn-full">Verify Email</button>
+        <p class="modal-switch">
+          Didn't get the code?
+          <button type="button" class="text-link" id="btn-resend-otp">Resend OTP</button>
         </p>
       </form>
     </div>

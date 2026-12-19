@@ -1,7 +1,8 @@
 """
 Secret Santa - AWS Lambda API
-Handles authentication, room creation, participant joining (idempotent),
-room retrieval, wishlists, gift exclusions, server-side draw, and match reveal.
+Handles Cognito Email OTP authentication, room creation, participant joining
+(idempotent), room retrieval, wishlists, gift exclusions, server-side draw,
+and match reveal.
 """
 
 import json
@@ -9,13 +10,14 @@ import random
 import string
 import uuid
 import base64
-import hashlib
-import hmac
 import os
 import re
 
 from datetime import datetime, timezone
 from decimal import Decimal
+
+import boto3
+from botocore.exceptions import ClientError
 
 from validators import (
     validate_create_room,
@@ -24,6 +26,12 @@ from validators import (
 )
 
 from db import save_item, get_item, query_room, update_item
+
+COGNITO_CLIENT_ID = os.environ.get("COGNITO_CLIENT_ID", "")
+cognito = boto3.client(
+    "cognito-idp",
+    region_name=os.environ.get("AWS_REGION", "ap-southeast-2")
+)
 
 
 def _json_default(obj):
@@ -108,11 +116,9 @@ def extract_participant_id(path_parameters, path):
     return None
 
 
-def _hash_password(password, salt_hex=None):
-    salt = bytes.fromhex(salt_hex) if salt_hex else os.urandom(16)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 100_000)
-    return salt.hex(), dk.hex()
-
+# --------------------------------------------------
+# AUTHENTICATION (AMAZON COGNITO + EMAIL OTP)
+# --------------------------------------------------
 
 def register_user(body):
     full_name = str(body.get("full_name") or "").strip()
@@ -128,39 +134,95 @@ def register_user(body):
     if len(password) < 8 or not re.search(r"[A-Z]", password) or not re.search(r"[0-9]", password):
         raise ValueError("Password must be at least 8 characters and include 1 uppercase letter and 1 number.")
 
-    existing = get_item(f"USER#{email}", "PROFILE")
-    if existing is not None:
-        return create_response(409, {
-            "success": False,
-            "message": "An account with this email already exists."
+    if not COGNITO_CLIENT_ID:
+        raise RuntimeError("COGNITO_CLIENT_ID environment variable is not configured.")
+
+    try:
+        res = cognito.sign_up(
+            ClientId=COGNITO_CLIENT_ID,
+            Username=email,
+            Password=password,
+            UserAttributes=[
+                {"Name": "email", "Value": email},
+                {"Name": "name", "Value": full_name}
+            ]
+        )
+        return create_response(201, {
+            "success": True,
+            "requires_verification": True,
+            "message": "Verification OTP sent to your email! Please enter the 6-digit code.",
+            "user": {
+                "user_id": res.get("UserSub"),
+                "full_name": full_name,
+                "email": email
+            }
         })
+    except ClientError as e:
+        code = e.response["Error"]["Code"]
+        if code == "UsernameExistsException":
+            return create_response(409, {
+                "success": False,
+                "message": "An account with this email already exists."
+            })
+        if code == "InvalidPasswordException":
+            return create_response(400, {
+                "success": False,
+                "message": e.response["Error"]["Message"]
+            })
+        raise
 
-    salt_hex, password_hash = _hash_password(password)
-    user_id = f"usr_{uuid.uuid4().hex[:12]}"
-    now_iso = datetime.now(timezone.utc).isoformat()
 
-    user_item = {
-        "PK": f"USER#{email}",
-        "SK": "PROFILE",
-        "user_id": user_id,
-        "full_name": full_name,
-        "email": email,
-        "password_salt": salt_hex,
-        "password_hash": password_hash,
-        "created_at": now_iso
-    }
+def verify_otp(body):
+    email = str(body.get("email") or "").strip().lower()
+    otp_code = str(body.get("otp") or "").strip()
 
-    save_item(user_item)
+    if not email or not otp_code:
+        raise ValueError("Email and 6-digit OTP code are required.")
 
-    return create_response(201, {
-        "success": True,
-        "message": "Account created successfully!",
-        "user": {
-            "user_id": user_id,
-            "full_name": full_name,
-            "email": email
-        }
-    })
+    try:
+        cognito.confirm_sign_up(
+            ClientId=COGNITO_CLIENT_ID,
+            Username=email,
+            ConfirmationCode=otp_code
+        )
+        return create_response(200, {
+            "success": True,
+            "message": "Email verified! You can now sign in."
+        })
+    except ClientError as e:
+        code = e.response["Error"]["Code"]
+        if code in ("CodeMismatchException", "ExpiredCodeException"):
+            return create_response(400, {
+                "success": False,
+                "message": "Invalid or expired OTP code. Please try again."
+            })
+        if code == "NotAuthorizedException":
+            return create_response(200, {
+                "success": True,
+                "message": "Email is already verified! You can sign in."
+            })
+        raise
+
+
+def resend_otp(body):
+    email = str(body.get("email") or "").strip().lower()
+    if not email:
+        raise ValueError("Email is required.")
+
+    try:
+        cognito.resend_confirmation_code(
+            ClientId=COGNITO_CLIENT_ID,
+            Username=email
+        )
+        return create_response(200, {
+            "success": True,
+            "message": "A new OTP code has been sent to your email."
+        })
+    except ClientError as e:
+        return create_response(400, {
+            "success": False,
+            "message": e.response["Error"]["Message"]
+        })
 
 
 def login_user(body):
@@ -170,30 +232,50 @@ def login_user(body):
     if not email or not password:
         raise ValueError("Email and password are required.")
 
-    user = get_item(f"USER#{email}", "PROFILE")
-    if user is None:
-        return create_response(401, {
-            "success": False,
-            "message": "Invalid email or password."
+    if not COGNITO_CLIENT_ID:
+        raise RuntimeError("COGNITO_CLIENT_ID environment variable is not configured.")
+
+    try:
+        auth_res = cognito.initiate_auth(
+            ClientId=COGNITO_CLIENT_ID,
+            AuthFlow="USER_PASSWORD_AUTH",
+            AuthParameters={
+                "USERNAME": email,
+                "PASSWORD": password
+            }
+        )
+        access_token = auth_res["AuthenticationResult"]["AccessToken"]
+        user_info = cognito.get_user(AccessToken=access_token)
+        attrs = {a["Name"]: a["Value"] for a in user_info.get("UserAttributes", [])}
+
+        return create_response(200, {
+            "success": True,
+            "message": "Login successful!",
+            "user": {
+                "user_id": attrs.get("sub", email),
+                "full_name": attrs.get("name", email.split("@")[0]),
+                "email": attrs.get("email", email)
+            }
         })
+    except ClientError as e:
+        code = e.response["Error"]["Code"]
+        if code == "UserNotConfirmedException":
+            return create_response(403, {
+                "success": False,
+                "requires_verification": True,
+                "message": "Please verify your email with the OTP code first."
+            })
+        if code in ("NotAuthorizedException", "UserNotFoundException"):
+            return create_response(401, {
+                "success": False,
+                "message": "Invalid email or password."
+            })
+        raise
 
-    _, computed_hash = _hash_password(password, user.get("password_salt"))
-    if not hmac.compare_digest(computed_hash, user.get("password_hash", "")):
-        return create_response(401, {
-            "success": False,
-            "message": "Invalid email or password."
-        })
 
-    return create_response(200, {
-        "success": True,
-        "message": "Login successful!",
-        "user": {
-            "user_id": user["user_id"],
-            "full_name": user["full_name"],
-            "email": user["email"]
-        }
-    })
-
+# --------------------------------------------------
+# ROOMS, WISHLISTS, EXCLUSIONS, DRAW & MATCH
+# --------------------------------------------------
 
 def create_room(body):
     room = validate_create_room(body)
@@ -324,7 +406,6 @@ def join_room(room_code, body):
                 == participant["participant_name"].strip().lower()
             )
             if same_user or same_name:
-                # Backfill user_id on older participant rows if missing
                 if user_id and not item.get("user_id"):
                     update_item(
                         pk=item["PK"],
@@ -755,6 +836,18 @@ def lambda_handler(event, context):
             route_key == "POST /auth/login" or path.endswith("/auth/login")
         ):
             return login_user(body)
+
+        # POST /auth/verify-otp
+        if method == "POST" and (
+            route_key == "POST /auth/verify-otp" or path.endswith("/auth/verify-otp")
+        ):
+            return verify_otp(body)
+
+        # POST /auth/resend-otp
+        if method == "POST" and (
+            route_key == "POST /auth/resend-otp" or path.endswith("/auth/resend-otp")
+        ):
+            return resend_otp(body)
 
         # POST /rooms
         if method == "POST" and (route_key == "POST /rooms" or path.endswith("/rooms")):
