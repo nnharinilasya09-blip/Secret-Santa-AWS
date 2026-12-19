@@ -1,25 +1,24 @@
 /**
  * Secret Santa — Interactive Frontend Application
- * Includes:
- *  - DataService: localStorage persistence layer (structured for easy backend swap).
- *  - Mandatory City & Optional Address capture on room join & room creation.
- *  - Directional Gift Exclusions with randomized backtracking DrawEngine.
- *  - Lively falling snowflakes animation.
- *  - Strong password validation (min 8 chars, 1 uppercase, 1 number + alert).
+ * Connected to AWS Serverless Backend (API Gateway + Lambda + DynamoDB)
+ * for Authentication, Room Creation, Joining, and Live Room Lobby.
  */
 
 'use strict';
 
 /* ==========================================================================
-   1. DataService (Backend-Ready Storage Layer)
+   1. DataService (AWS API + localStorage Hybrid Layer)
    ========================================================================== */
 const STORAGE_KEYS = {
   USERS: 'ss_users_v1',
   SESSION: 'ss_session_v1',
   ROOMS: 'ss_rooms_v1',
   WISHLISTS: 'ss_wishlists_v1',
-  ACTIVE_ROOM: 'ss_active_room_v1'
+  ACTIVE_ROOM: 'ss_active_room_v1',
+  ACTIVE_PARTICIPANT: 'ss_active_participant_v1'
 };
+
+const API_BASE_URL = 'https://8d0npfgnka.execute-api.ap-southeast-2.amazonaws.com';
 
 const CURRENCY_SYMBOLS = {
   USD: '$',
@@ -42,39 +41,64 @@ const DataService = {
     localStorage.setItem(key, JSON.stringify(value));
   },
 
-  /* --- Authentication --- */
-  getUsers() {
-    return this._read(STORAGE_KEYS.USERS, []);
+  /* --- Authentication (Wired to Live AWS API Gateway + Lambda + DynamoDB) --- */
+  async registerUser({ fullName, email, password }) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          full_name: fullName.trim(),
+          email: email.trim().toLowerCase(),
+          password
+        })
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { ok: false, error: data.message || 'Could not create account.' };
+      }
+
+      const user = {
+        id: data.user.user_id,
+        fullName: data.user.full_name,
+        email: data.user.email
+      };
+      this.setSession(user);
+      return { ok: true, user };
+    } catch (err) {
+      console.error('Register error:', err);
+      return { ok: false, error: 'Network error while creating account. Check your connection or CORS settings.' };
+    }
   },
 
-  registerUser({ fullName, email, password }) {
-    const users = this.getUsers();
-    const normalizedEmail = email.trim().toLowerCase();
-    if (users.some(u => u.email === normalizedEmail)) {
-      return { ok: false, error: 'An account with this email already exists.' };
-    }
-    const newUser = {
-      id: 'usr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-      fullName: fullName.trim(),
-      email: normalizedEmail,
-      passwordHash: btoa(password),
-      createdAt: new Date().toISOString()
-    };
-    users.push(newUser);
-    this._write(STORAGE_KEYS.USERS, users);
-    this.setSession(newUser);
-    return { ok: true, user: newUser };
-  },
+  async loginUser({ email, password }) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password
+        })
+      });
 
-  loginUser({ email, password }) {
-    const users = this.getUsers();
-    const normalizedEmail = email.trim().toLowerCase();
-    const user = users.find(u => u.email === normalizedEmail && u.passwordHash === btoa(password));
-    if (!user) {
-      return { ok: false, error: 'Invalid email or password. Please try again.' };
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { ok: false, error: data.message || 'Invalid email or password.' };
+      }
+
+      const user = {
+        id: data.user.user_id,
+        fullName: data.user.full_name,
+        email: data.user.email
+      };
+      this.setSession(user);
+      return { ok: true, user };
+    } catch (err) {
+      console.error('Login error:', err);
+      return { ok: false, error: 'Network error while signing in. Check your connection or CORS settings.' };
     }
-    this.setSession(user);
-    return { ok: true, user };
   },
 
   setSession(user) {
@@ -89,9 +113,10 @@ const DataService = {
   logout() {
     localStorage.removeItem(STORAGE_KEYS.SESSION);
     localStorage.removeItem(STORAGE_KEYS.ACTIVE_ROOM);
+    localStorage.removeItem(STORAGE_KEYS.ACTIVE_PARTICIPANT);
   },
 
-  /* --- Wishlists (10 slots per user) --- */
+  /* --- Wishlists (10 slots per user - localStorage until Item #9) --- */
   _getWishlistKey() {
     const user = this.getSession();
     return user ? user.id : 'guest';
@@ -163,7 +188,7 @@ const DataService = {
     }
   },
 
-  /* --- Rooms --- */
+  /* --- Rooms (Wired to Live AWS API Gateway + Lambda + DynamoDB) --- */
   getRooms() {
     return this._read(STORAGE_KEYS.ROOMS, []);
   },
@@ -172,9 +197,9 @@ const DataService = {
     return this.getRooms().find(r => r.id === roomId) || null;
   },
 
-  setActiveRoomId(roomId) {
-    if (roomId) {
-      localStorage.setItem(STORAGE_KEYS.ACTIVE_ROOM, roomId);
+  setActiveRoomId(roomCode) {
+    if (roomCode) {
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_ROOM, roomCode);
     } else {
       localStorage.removeItem(STORAGE_KEYS.ACTIVE_ROOM);
     }
@@ -184,119 +209,137 @@ const DataService = {
     return localStorage.getItem(STORAGE_KEYS.ACTIVE_ROOM);
   },
 
-  generateUniqueRoomCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    const existing = new Set(this.getRooms().map(r => r.invitationCode));
-    let code = '';
-    do {
-      let suffix = '';
-      for (let i = 0; i < 5; i++) {
-        suffix += chars.charAt(Math.floor(Math.random() * chars.length));
-      }
-      code = `SANTA-${suffix}`;
-    } while (existing.has(code));
-    return code;
+  setActiveParticipantId(participantId) {
+    if (participantId) {
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_PARTICIPANT, participantId);
+    } else {
+      localStorage.removeItem(STORAGE_KEYS.ACTIVE_PARTICIPANT);
+    }
   },
 
-  createRoom({ roomName, organizerName, organizerCity, organizerAddress, budget, currency, revealDate, note }) {
-    const session = this.getSession();
-    if (!session) return { ok: false, error: 'Please sign in first.' };
+  getActiveParticipantId() {
+    return localStorage.getItem(STORAGE_KEYS.ACTIVE_PARTICIPANT);
+  },
 
-    const wl = this.getWishlistByOwner(session.id);
-    const filledCount = wl.items.filter(Boolean).length;
-
-    const newRoom = {
-      id: 'room_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      roomName: roomName.trim(),
-      organizerId: session.id,
-      organizerName: organizerName.trim(),
-      budget: Number(budget),
-      currency,
-      revealDate,
-      note: note.trim(),
-      invitationCode: this.generateUniqueRoomCode(),
-      drawStatus: 'pending',
-      assignments: {},
-      participants: [
-        {
-          userId: session.id,
-          name: organizerName.trim(),
-          city: organizerCity.trim(),
-          address: (organizerAddress || '').trim(),
-          isOrganizer: true,
-          wishlistCount: filledCount,
-          wishlistCompleted: wl.completed && filledCount >= 4,
-          exclusions: [],
-          joinedAt: new Date().toISOString()
-        }
-      ],
-      createdAt: new Date().toISOString()
+  _normalizeRoom(apiRoom) {
+    return {
+      id: apiRoom.room_code,
+      roomId: apiRoom.room_id,
+      roomName: apiRoom.room_name,
+      organizerId: apiRoom.organizer_id,
+      organizerName: apiRoom.organizer_name,
+      budget: Number(apiRoom.budget),
+      currency: apiRoom.currency,
+      revealDate: apiRoom.reveal_date,
+      note: apiRoom.note || '',
+      invitationCode: apiRoom.room_code,
+      drawStatus: apiRoom.status === 'DRAWN' ? 'completed' : 'pending',
+      assignments: apiRoom.assignments || {},
+      participants: (apiRoom.participants || []).map(p => ({
+        userId: p.participant_id,
+        name: p.participant_name,
+        city: p.city || '',
+        address: p.address || '',
+        isOrganizer: Boolean(p.is_organizer),
+        wishlistCount: p.wishlist_count || 0,
+        wishlistCompleted: Boolean(p.wishlist_completed),
+        exclusions: p.exclusions || [],
+        joinedAt: p.joined_at
+      })),
+      createdAt: apiRoom.created_at
     };
-
-    const rooms = this.getRooms();
-    rooms.push(newRoom);
-    this._write(STORAGE_KEYS.ROOMS, rooms);
-    this.setActiveRoomId(newRoom.id);
-    return { ok: true, room: newRoom };
   },
 
-  joinRoom({ code, participantName, city, address }) {
+  async getRoom(roomCode) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/rooms/${encodeURIComponent(roomCode)}`);
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return null;
+      }
+      return this._normalizeRoom(data.room);
+    } catch (err) {
+      console.error('Failed to fetch room:', err);
+      return null;
+    }
+  },
+
+  async createRoom({ roomName, organizerName, organizerCity, organizerAddress, budget, currency, revealDate, note }) {
     const session = this.getSession();
     if (!session) return { ok: false, error: 'Please sign in first.' };
 
-    const rooms = this.getRooms();
-    const room = rooms.find(r => r.invitationCode === code.trim().toUpperCase());
-    if (!room) {
-      return { ok: false, error: 'We could not find a room with that invitation code. Please double-check and try again.' };
+    try {
+      const response = await fetch(`${API_BASE_URL}/rooms`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          room_name: roomName.trim(),
+          organizer_name: organizerName.trim(),
+          organizer_city: organizerCity.trim(),
+          organizer_address: (organizerAddress || '').trim(),
+          budget: Number(budget),
+          currency,
+          reveal_date: revealDate,
+          note: (note || '').trim()
+        })
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { ok: false, error: data.message || 'Could not create room.' };
+      }
+
+      this.setActiveRoomId(data.room_code);
+      if (data.participant && data.participant.participant_id) {
+        this.setActiveParticipantId(data.participant.participant_id);
+      }
+
+      const fullRoom = await this.getRoom(data.room_code);
+      return { ok: true, room: fullRoom || this._normalizeRoom(data.room) };
+    } catch (err) {
+      console.error('Create room error:', err);
+      return { ok: false, error: 'Network error while creating room. Check your connection or CORS settings.' };
     }
+  },
 
-    const existingByUser = room.participants.find(p => p.userId === session.id);
-    if (existingByUser) {
-      this.setActiveRoomId(room.id);
-      return { ok: true, room, alreadyJoined: true };
+  async joinRoom({ code, participantName, city, address }) {
+    const session = this.getSession();
+    if (!session) return { ok: false, error: 'Please sign in first.' };
+
+    const cleanCode = code.trim().toUpperCase();
+    try {
+      const response = await fetch(`${API_BASE_URL}/rooms/${encodeURIComponent(cleanCode)}/join`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          participant_name: participantName.trim(),
+          city: city.trim(),
+          address: (address || '').trim()
+        })
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { ok: false, error: data.message || 'Could not join room.' };
+      }
+
+      this.setActiveRoomId(cleanCode);
+      if (data.participant && data.participant.participant_id) {
+        this.setActiveParticipantId(data.participant.participant_id);
+      }
+
+      const fullRoom = await this.getRoom(cleanCode);
+      return { ok: true, room: fullRoom };
+    } catch (err) {
+      console.error('Join room error:', err);
+      return { ok: false, error: 'Network error while joining room. Check your connection or CORS settings.' };
     }
-
-    if (room.drawStatus === 'completed') {
-      return { ok: false, error: 'This room has already completed its Secret Santa draw.' };
-    }
-
-    const trimmedName = participantName.trim();
-    const trimmedCity = city.trim();
-    if (!trimmedCity) {
-      return { ok: false, error: 'Please enter your city to join the room.' };
-    }
-
-    const duplicateName = room.participants.some(
-      p => p.name.toLowerCase() === trimmedName.toLowerCase()
-    );
-    if (duplicateName) {
-      return { ok: false, error: 'That participant name is already taken in this room. Please choose another.' };
-    }
-
-    const wl = this.getWishlistByOwner(session.id);
-    const filledCount = wl.items.filter(Boolean).length;
-
-    room.participants.push({
-      userId: session.id,
-      name: trimmedName,
-      city: trimmedCity,
-      address: (address || '').trim(),
-      isOrganizer: false,
-      wishlistCount: filledCount,
-      wishlistCompleted: wl.completed && filledCount >= 4,
-      exclusions: [],
-      joinedAt: new Date().toISOString()
-    });
-
-    this._write(STORAGE_KEYS.ROOMS, rooms);
-    this.setActiveRoomId(room.id);
-    return { ok: true, room };
   },
 
   saveExclusions(roomId, userId, excludedUserIds) {
     const rooms = this.getRooms();
     const room = rooms.find(r => r.id === roomId);
-    if (!room) return { ok: false, error: 'Room not found.' };
+    if (!room) return { ok: false, error: 'Exclusions API will be wired in Item #9.' };
     if (room.drawStatus === 'completed') {
       return { ok: false, error: 'Exclusions cannot be changed after the draw.' };
     }
@@ -598,7 +641,7 @@ function openWishlistModal(index, item) {
 }
 
 /* ==========================================================================
-   7. Auth UI & Room Dashboard Rendering
+   7. Auth UI & Live Room Dashboard Rendering
    ========================================================================== */
 function updateAuthUI() {
   const session = DataService.getSession();
@@ -629,31 +672,35 @@ function requireAuth(actionType) {
   return false;
 }
 
-function renderRoomDashboard() {
+async function renderRoomDashboard() {
   const section = document.getElementById('room-dashboard');
   const navRoomItem = document.getElementById('nav-room-item');
   const session = DataService.getSession();
-  const activeRoomId = DataService.getActiveRoomId();
+  const activeRoomCode = DataService.getActiveRoomId();
+  const activeParticipantId = DataService.getActiveParticipantId();
 
-  if (!session || !activeRoomId) {
+  if (!session || !activeRoomCode) {
     section.classList.add('hidden');
     navRoomItem.classList.add('hidden');
     return;
   }
 
-  const room = DataService.getRoomById(activeRoomId);
+  const room = await DataService.getRoom(activeRoomCode);
   if (!room) {
     section.classList.add('hidden');
     navRoomItem.classList.add('hidden');
     return;
   }
 
-  const currentParticipant = room.participants.find(p => p.userId === session.id);
+  const currentParticipant =
+    room.participants.find(p => p.userId === activeParticipantId) || room.participants[0];
   if (!currentParticipant) {
     section.classList.add('hidden');
     navRoomItem.classList.add('hidden');
     return;
   }
+
+  const myParticipantId = currentParticipant.userId;
 
   section.classList.remove('hidden');
   navRoomItem.classList.remove('hidden');
@@ -700,7 +747,7 @@ function renderRoomDashboard() {
           <i class="fa-regular fa-user"></i>
           <span class="p-name"></span>
           ${p.isOrganizer ? '<span class="role-tag">Organizer</span>' : ''}
-          ${p.userId === session.id ? '<span class="role-tag">You</span>' : ''}
+          ${p.userId === myParticipantId ? '<span class="role-tag">You</span>' : ''}
         </div>
         <span class="participant-city">
           <i class="fa-solid fa-location-dot"></i>
@@ -717,7 +764,7 @@ function renderRoomDashboard() {
   document.getElementById('dash-readiness-summary').textContent = `${readyCount}/${room.participants.length} Ready`;
 
   const exclusionsEl = document.getElementById('exclusions-list');
-  const otherParticipants = room.participants.filter(p => p.userId !== session.id);
+  const otherParticipants = room.participants.filter(p => p.userId !== myParticipantId);
   const myExclusions = new Set(currentParticipant.exclusions || []);
   document.getElementById('exclusion-count-badge').textContent = `${myExclusions.size} Selected`;
 
@@ -744,7 +791,7 @@ function renderRoomDashboard() {
 
   const orgCard = document.getElementById('organizer-controls-card');
   const startDrawBtn = document.getElementById('btn-start-draw');
-  if (room.organizerId === session.id) {
+  if (room.organizerId === myParticipantId) {
     orgCard.classList.remove('hidden');
     startDrawBtn.disabled = room.drawStatus === 'completed';
     startDrawBtn.innerHTML =
@@ -756,8 +803,8 @@ function renderRoomDashboard() {
   }
 
   const banner = document.getElementById('draw-result-banner');
-  if (room.drawStatus === 'completed' && room.assignments && room.assignments[session.id]) {
-    const recipientId = room.assignments[session.id];
+  if (room.drawStatus === 'completed' && room.assignments && room.assignments[myParticipantId]) {
+    const recipientId = room.assignments[myParticipantId];
     const recipient = room.participants.find(p => p.userId === recipientId);
     if (recipient) {
       document.getElementById('assigned-recipient-name').textContent = recipient.name;
@@ -834,8 +881,8 @@ document.addEventListener('DOMContentLoaded', () => {
     showToast('You have signed out. Happy holidays!');
   });
 
-  // Register Form (Strong Password Validation + Alert)
-  document.getElementById('form-register').addEventListener('submit', e => {
+  // Register Form (Async -> Live AWS API + Strong Password Validation)
+  document.getElementById('form-register').addEventListener('submit', async e => {
     e.preventDefault();
     const fullName = document.getElementById('reg-name').value.trim();
     const email = document.getElementById('reg-email').value.trim();
@@ -872,7 +919,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    const res = DataService.registerUser({ fullName, email, password });
+    const res = await DataService.registerUser({ fullName, email, password });
     if (!res.ok) {
       errEl.textContent = res.error;
       errEl.classList.remove('hidden');
@@ -887,8 +934,8 @@ document.addEventListener('DOMContentLoaded', () => {
     handlePendingAuthAction();
   });
 
-  // Sign In Form
-  document.getElementById('form-signin').addEventListener('submit', e => {
+  // Sign In Form (Async -> Live AWS API)
+  document.getElementById('form-signin').addEventListener('submit', async e => {
     e.preventDefault();
     const email = document.getElementById('signin-email').value.trim();
     const password = document.getElementById('signin-password').value;
@@ -900,7 +947,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    const res = DataService.loginUser({ email, password });
+    const res = await DataService.loginUser({ email, password });
     if (!res.ok) {
       errEl.textContent = res.error;
       errEl.classList.remove('hidden');
@@ -955,8 +1002,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (requireAuth('join')) openJoinRoomModal();
   });
 
-  // Create Room Form
-  document.getElementById('form-create-room').addEventListener('submit', e => {
+  // Create Room Form (Async -> Live AWS API)
+  document.getElementById('form-create-room').addEventListener('submit', async e => {
     e.preventDefault();
     const roomName = document.getElementById('room-name').value.trim();
     const organizerName = document.getElementById('room-organizer').value.trim();
@@ -974,7 +1021,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    const res = DataService.createRoom({
+    const res = await DataService.createRoom({
       roomName,
       organizerName,
       organizerCity,
@@ -991,11 +1038,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     lastCreatedRoom = res.room;
+    errEl.classList.add('hidden');
     e.target.reset();
     closeModal('modal-create-room');
     document.getElementById('generated-room-code').textContent = res.room.invitationCode;
     openModal('modal-room-success');
-    renderRoomDashboard();
+    await renderRoomDashboard();
   });
 
   // Room Success Modal Actions
@@ -1024,8 +1072,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('room-dashboard').scrollIntoView({ behavior: 'smooth' });
   });
 
-  // Join Room Form
-  document.getElementById('form-join-room').addEventListener('submit', e => {
+  // Join Room Form (Async -> Live AWS API)
+  document.getElementById('form-join-room').addEventListener('submit', async e => {
     e.preventDefault();
     const code = document.getElementById('join-code').value.trim();
     const participantName = document.getElementById('join-name').value.trim();
@@ -1039,7 +1087,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    const res = DataService.joinRoom({ code, participantName, city, address });
+    const res = await DataService.joinRoom({ code, participantName, city, address });
     if (!res.ok) {
       errEl.textContent = res.error;
       errEl.classList.remove('hidden');
@@ -1048,8 +1096,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     errEl.classList.add('hidden');
     closeModal('modal-join-room');
-    renderRoomDashboard();
-    showToast(res.alreadyJoined ? `Welcome back to ${res.room.roomName}!` : `You joined ${res.room.roomName}!`);
+    await renderRoomDashboard();
+    showToast(`You joined ${res.room.roomName}!`);
     document.getElementById('room-dashboard').scrollIntoView({ behavior: 'smooth' });
   });
 
@@ -1061,6 +1109,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btn-switch-room').addEventListener('click', () => {
     DataService.setActiveRoomId(null);
+    DataService.setActiveParticipantId(null);
     renderRoomDashboard();
     showToast('Closed room view. You can create or join another room anytime.');
   });

@@ -1,4 +1,3 @@
-
 """
 db.py
 
@@ -35,15 +34,19 @@ AWS_REGION = os.environ.get(
 # DATABASE CONNECTION
 # --------------------------------------------------
 
+_table = None
+
+
 def get_table():
-    """Connect to the Secret Santa DynamoDB table."""
-
-    dynamodb = boto3.resource(
-        "dynamodb",
-        region_name=AWS_REGION
-    )
-
-    return dynamodb.Table(TABLE_NAME)
+    """Connect to the Secret Santa DynamoDB table (cached across warm invocations)."""
+    global _table
+    if _table is None:
+        dynamodb = boto3.resource(
+            "dynamodb",
+            region_name=AWS_REGION
+        )
+        _table = dynamodb.Table(TABLE_NAME)
+    return _table
 
 
 # --------------------------------------------------
@@ -129,6 +132,10 @@ def get_items_by_partition(pk):
         print("DynamoDB query error:", error.response["Error"]["Code"])
         raise
 
+
+def query_room(room_code):
+    """Retrieve room metadata and all participants for a room code."""
+    return get_items_by_partition(f"ROOM#{room_code}")
 
 # --------------------------------------------------
 # UPDATE ITEM
