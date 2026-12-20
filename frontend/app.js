@@ -1,9 +1,10 @@
 /**
  * Secret Santa — Full-Stack Serverless Frontend Application
  * Connected to AWS API Gateway + Python Lambda + DynamoDB + Amazon Cognito
- * Features: Cognito Email OTP Auth, Forgot Password Recovery, Password Visibility Toggle,
- *           Idempotent Room Join, Mandatory Address, Auto-Restore Room on Login,
- *           Unique 10-Box Wishlists, Exclusions, Server-Side Draw, and Match Reveal.
+ * Features: Cognito Email OTP Auth, Forgot Password Recovery, Profile Editing,
+ *           Password Visibility Toggle, Idempotent Room Join, Mandatory Address,
+ *           Auto-Restore Room on Login, Unique 10-Box Wishlists, Exclusions,
+ *           Server-Side Draw, and Match Reveal.
  */
 
 'use strict';
@@ -42,7 +43,7 @@ const DataService = {
     localStorage.setItem(key, JSON.stringify(value));
   },
 
-  /* --- Authentication (Amazon Cognito + Email OTP + Password Recovery) --- */
+  /* --- Authentication (Amazon Cognito + Email OTP + Password Recovery + Profile) --- */
   async registerUser({ fullName, email, password }) {
     try {
       const response = await fetch(`${API_BASE_URL}/auth/register`, {
@@ -72,7 +73,8 @@ const DataService = {
       const user = {
         id: data.user.user_id,
         fullName: data.user.full_name,
-        email: data.user.email
+        email: data.user.email,
+        accessToken: data.access_token || ''
       };
       this.setSession(user);
       return { ok: true, user };
@@ -189,7 +191,8 @@ const DataService = {
       const user = {
         id: data.user.user_id,
         fullName: data.user.full_name,
-        email: data.user.email
+        email: data.user.email,
+        accessToken: data.access_token || ''
       };
       this.setSession(user);
       this.restoreUserRoom(user.id);
@@ -200,8 +203,47 @@ const DataService = {
     }
   },
 
+  async updateProfile({ fullName, city, address }) {
+    const session = this.getSession();
+    if (!session) return { ok: false, error: 'Please sign in first.' };
+
+    const roomCode = this.getActiveRoomId();
+    const participantId = this.getActiveParticipantId();
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/profile`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          access_token: session.accessToken || '',
+          full_name: fullName.trim(),
+          room_code: roomCode || '',
+          participant_id: participantId || '',
+          city: (city || '').trim(),
+          address: (address || '').trim()
+        })
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { ok: false, error: data.message || 'Could not update profile.' };
+      }
+
+      this.setSession({ ...session, fullName: fullName.trim() });
+      return { ok: true, message: data.message };
+    } catch (err) {
+      console.error('Update profile error:', err);
+      return { ok: false, error: 'Network error while updating profile.' };
+    }
+  },
+
   setSession(user) {
-    const safeSession = { id: user.id, fullName: user.fullName, email: user.email };
+    const safeSession = {
+      id: user.id,
+      fullName: user.fullName,
+      email: user.email,
+      accessToken: user.accessToken || ''
+    };
     this._write(STORAGE_KEYS.SESSION, safeSession);
   },
 
@@ -1048,6 +1090,64 @@ document.addEventListener('DOMContentLoaded', () => {
     cachedMatch = null;
     updateAuthUI();
     showToast('You have signed out. Happy holidays!');
+  });
+
+  // Edit Profile Modal
+  document.getElementById('nav-user-name').addEventListener('click', async () => {
+    const session = DataService.getSession();
+    if (!session) return;
+
+    document.getElementById('profile-name').value = session.fullName || '';
+    document.getElementById('profile-email').value = session.email || '';
+    document.getElementById('profile-error').classList.add('hidden');
+
+    const roomFields = document.getElementById('profile-room-fields');
+    const roomCode = DataService.getActiveRoomId();
+    const participantId = DataService.getActiveParticipantId();
+
+    if (roomCode && participantId) {
+      roomFields.classList.remove('hidden');
+      const room = await DataService.getRoom(roomCode);
+      const me = room ? room.participants.find(p => p.userId === participantId) : null;
+      document.getElementById('profile-city').value = me ? me.city : '';
+      document.getElementById('profile-address').value = me ? me.address : '';
+    } else {
+      roomFields.classList.add('hidden');
+    }
+
+    openModal('modal-edit-profile');
+  });
+
+  document.getElementById('form-edit-profile').addEventListener('submit', async e => {
+    e.preventDefault();
+    const fullName = document.getElementById('profile-name').value.trim();
+    const city = document.getElementById('profile-city').value.trim();
+    const address = document.getElementById('profile-address').value.trim();
+    const inRoom = !document.getElementById('profile-room-fields').classList.contains('hidden');
+    const errEl = document.getElementById('profile-error');
+
+    if (!fullName) {
+      errEl.textContent = 'Full name is required.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    if (inRoom && (!city || !address)) {
+      errEl.textContent = 'City and delivery address are required.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const res = await DataService.updateProfile({ fullName, city, address });
+    if (!res.ok) {
+      errEl.textContent = res.error;
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    errEl.classList.add('hidden');
+    closeModal('modal-edit-profile');
+    updateAuthUI();
+    showToast('Profile updated successfully!');
   });
 
   function openOtpModal(email) {

@@ -57,10 +57,11 @@
 
         <!-- Authenticated User Actions -->
         <div class="nav-auth hidden" id="nav-auth-user">
-          <span class="user-pill" id="nav-user-name">
+          <button type="button" class="user-pill" id="nav-user-name" title="Edit Profile" style="cursor: pointer; border: none;">
             <i class="fa-regular fa-snowflake"></i>
             <span id="nav-user-label">Guest</span>
-          </span>
+            <i class="fa-solid fa-pen" style="font-size: 0.72rem; margin-left: 0.35rem; opacity: 0.85;"></i>
+          </button>
           <button type="button" class="btn btn-outline-sm" id="btn-logout">Logout</button>
         </div>
       </nav>
@@ -743,6 +744,41 @@
         Remembered your password?
         <button type="button" class="text-link" id="switch-forgot-to-signin">Back to Sign In</button>
       </p>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Profile -->
+  <div class="modal-overlay hidden" id="modal-edit-profile" role="dialog" aria-modal="true" aria-labelledby="edit-profile-title">
+    <div class="modal-card">
+      <button type="button" class="modal-close" data-close-modal="modal-edit-profile" aria-label="Close modal">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="modal-header">
+        <span class="modal-eyebrow">Account Settings</span>
+        <h3 id="edit-profile-title">Edit Your Profile</h3>
+      </div>
+      <form id="form-edit-profile" novalidate>
+        <div class="form-group">
+          <label for="profile-name">Full Name *</label>
+          <input type="text" id="profile-name" placeholder="Your full name" required />
+        </div>
+        <div class="form-group">
+          <label for="profile-email">Email Address</label>
+          <input type="email" id="profile-email" disabled style="opacity: 0.7; cursor: not-allowed;" />
+        </div>
+        <div id="profile-room-fields" class="hidden">
+          <div class="form-group">
+            <label for="profile-city">City (Active Room) *</label>
+            <input type="text" id="profile-city" placeholder="e.g., Hyderabad" />
+          </div>
+          <div class="form-group">
+            <label for="profile-address">Delivery Address (Active Room) *</label>
+            <textarea id="profile-address" rows="2" placeholder="Street, apartment, landmark, postal code"></textarea>
+          </div>
+        </div>
+        <div class="form-error hidden" id="profile-error"></div>
+        <button type="submit" class="btn btn-primary btn-full">Save Changes</button>
+      </form>
     </div>
   </div>
 

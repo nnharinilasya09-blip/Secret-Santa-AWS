@@ -1,7 +1,7 @@
 """
 Secret Santa - AWS Lambda API
-Handles Cognito Email OTP authentication, password reset, room creation,
-participant joining (idempotent), room retrieval, unique wishlists,
+Handles Cognito Email OTP authentication, password reset, profile updates,
+room creation, participant joining (idempotent), room retrieval, unique wishlists,
 gift exclusions, server-side draw, and match reveal.
 """
 
@@ -117,7 +117,7 @@ def extract_participant_id(path_parameters, path):
 
 
 # --------------------------------------------------
-# AUTHENTICATION (AMAZON COGNITO + EMAIL OTP)
+# AUTHENTICATION (AMAZON COGNITO + EMAIL OTP + PROFILE)
 # --------------------------------------------------
 
 def register_user(body):
@@ -324,6 +324,7 @@ def login_user(body):
         return create_response(200, {
             "success": True,
             "message": "Login successful!",
+            "access_token": access_token,
             "user": {
                 "user_id": attrs.get("sub", email),
                 "full_name": attrs.get("name", email.split("@")[0]),
@@ -344,6 +345,70 @@ def login_user(body):
                 "message": "Invalid email or password."
             })
         raise
+
+
+def update_profile(body):
+    access_token = str(body.get("access_token") or "").strip()
+    full_name = str(body.get("full_name") or "").strip()
+    room_code = str(body.get("room_code") or "").strip().upper()
+    participant_id = str(body.get("participant_id") or "").strip()
+    city = str(body.get("city") or "").strip()
+    address = str(body.get("address") or "").strip()
+
+    if not access_token:
+        return create_response(401, {
+            "success": False,
+            "message": "Session expired. Please sign out and sign in again to edit your profile."
+        })
+
+    if not full_name:
+        raise ValueError("Full name is required.")
+
+    try:
+        cognito.update_user_attributes(
+            AccessToken=access_token,
+            UserAttributes=[{"Name": "name", "Value": full_name}]
+        )
+    except ClientError as e:
+        code = e.response["Error"]["Code"]
+        if code == "NotAuthorizedException":
+            return create_response(401, {
+                "success": False,
+                "message": "Session expired. Please sign out and sign in again."
+            })
+        return create_response(400, {
+            "success": False,
+            "message": e.response["Error"]["Message"]
+        })
+
+    # If the user is currently in a room, sync their name, city, and address in DynamoDB
+    if room_code and participant_id:
+        if not city or not address:
+            raise ValueError("City and delivery address are required.")
+
+        room_code = validate_room_code(room_code)
+        participant = get_item(f"ROOM#{room_code}", f"PARTICIPANT#{participant_id}")
+        if participant is not None:
+            update_item(
+                pk=f"ROOM#{room_code}",
+                sk=f"PARTICIPANT#{participant_id}",
+                update_expression="SET participant_name = :name, city = :city, address = :addr",
+                expression_values={
+                    ":name": full_name,
+                    ":city": city,
+                    ":addr": address
+                }
+            )
+
+    return create_response(200, {
+        "success": True,
+        "message": "Profile updated successfully!",
+        "profile": {
+            "full_name": full_name,
+            "city": city,
+            "address": address
+        }
+    })
 
 
 # --------------------------------------------------
@@ -953,6 +1018,12 @@ def lambda_handler(event, context):
             route_key == "POST /auth/confirm-forgot-password" or path.endswith("/auth/confirm-forgot-password")
         ):
             return confirm_forgot_password(body)
+
+        # PUT /auth/profile
+        if method == "PUT" and (
+            route_key == "PUT /auth/profile" or path.endswith("/auth/profile")
+        ):
+            return update_profile(body)
 
         # POST /rooms
         if method == "POST" and (route_key == "POST /rooms" or path.endswith("/rooms")):
