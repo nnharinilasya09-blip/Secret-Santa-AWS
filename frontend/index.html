@@ -254,9 +254,14 @@
             <h3>You are gifting <span id="assigned-recipient-name" class="accent-text">...</span>!</h3>
             <p>Keep it a secret until <span id="assigned-reveal-date">December 25, 2026</span>. Check their wishlist and delivery details below.</p>
           </div>
-          <button type="button" class="btn btn-gold" id="btn-view-recipient-wishlist">
-            <i class="fa-solid fa-list-check"></i> View Wishlist &amp; Location
-          </button>
+          <div class="modal-action-row">
+            <button type="button" class="btn btn-gold" id="btn-view-recipient-wishlist">
+              <i class="fa-solid fa-list-check"></i> View Wishlist &amp; Location
+            </button>
+            <button type="button" class="btn btn-primary" id="btn-open-secret-chat">
+              <i class="fa-solid fa-comments"></i> Anonymous Chat
+            </button>
+          </div>
         </div>
 
         <!-- Main Dashboard Grid -->
@@ -956,6 +961,38 @@
       </div>
       <div id="recipient-shipping-card" class="recipient-shipping-card"></div>
       <div id="recipient-wishlist-items" class="recipient-wishlist-items"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Anonymous Post-Draw Chat -->
+  <div class="modal-overlay hidden" id="modal-secret-chat" role="dialog" aria-modal="true" aria-labelledby="chat-modal-title">
+    <div class="modal-card modal-lg">
+      <button type="button" class="modal-close" data-close-modal="modal-secret-chat" aria-label="Close modal">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="modal-header">
+        <span class="modal-eyebrow">Post-Draw Inbox</span>
+        <h3 id="chat-modal-title">Anonymous Secret Santa Chat</h3>
+      </div>
+
+      <div class="chat-tabs" role="tablist">
+        <button type="button" class="chat-tab active" data-chat-dir="to_giftee" id="tab-chat-giftee">
+          Message My Giftee
+        </button>
+        <button type="button" class="chat-tab" data-chat-dir="from_santa" id="tab-chat-santa">
+          Message My Secret Santa
+        </button>
+      </div>
+
+      <p class="card-helper-text" id="chat-peer-subtitle">Your identity stays masked when chatting with your Secret Santa.</p>
+      <div class="chat-thread" id="chat-messages-list" aria-live="polite"></div>
+
+      <form id="form-secret-chat" class="chat-form">
+        <input type="text" id="chat-input" maxlength="600" placeholder="Ask about sizing, shipping, or drop a festive clue..." required />
+        <button type="submit" class="btn btn-primary" id="btn-send-chat">
+          <i class="fa-solid fa-paper-plane"></i> Send
+        </button>
+      </form>
     </div>
   </div>
 

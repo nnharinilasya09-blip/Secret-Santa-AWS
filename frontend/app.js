@@ -4,7 +4,7 @@
  * Features: Cognito Email OTP Auth, Forgot Password Recovery, Profile Editing,
  *           Password Visibility Toggle, Idempotent Room Join, Mandatory Address,
  *           Auto-Restore Room on Login, Unique 10-Box Wishlists, Exclusions,
- *           Server-Side Draw, and Match Reveal.
+ *           Server-Side Draw, Match Reveal, and Anonymous Post-Draw Chat.
  */
 
 'use strict';
@@ -364,7 +364,7 @@ const DataService = {
     }
   },
 
-  /* --- Rooms, Exclusions, Draw & Match Reveal --- */
+  /* --- Rooms, Exclusions, Draw, Match Reveal & Anonymous Chat --- */
   setActiveRoomId(roomCode) {
     if (roomCode) {
       localStorage.setItem(STORAGE_KEYS.ACTIVE_ROOM, roomCode);
@@ -581,6 +581,42 @@ const DataService = {
     } catch (err) {
       console.error('Get match error:', err);
       return { ok: false, error: 'Network error while fetching your match.' };
+    }
+  },
+
+  async getMessages(roomCode, participantId, direction = 'to_giftee') {
+    try {
+      const url = `${API_BASE_URL}/rooms/${encodeURIComponent(roomCode)}/participants/${encodeURIComponent(participantId)}/messages?direction=${encodeURIComponent(direction)}`;
+      const response = await fetch(url);
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { ok: false, error: data.message || 'Could not load messages.' };
+      }
+      return { ok: true, peerLabel: data.peer_label, messages: data.messages || [] };
+    } catch (err) {
+      console.error('Get messages error:', err);
+      return { ok: false, error: 'Network error while loading messages.' };
+    }
+  },
+
+  async sendMessage(roomCode, participantId, direction, text) {
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/rooms/${encodeURIComponent(roomCode)}/participants/${encodeURIComponent(participantId)}/messages`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ direction, text })
+        }
+      );
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { ok: false, error: data.message || 'Could not send message.' };
+      }
+      return { ok: true, message: data.message };
+    } catch (err) {
+      console.error('Send message error:', err);
+      return { ok: false, error: 'Network error while sending message.' };
     }
   }
 };
@@ -1049,6 +1085,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.modal-overlay').forEach(overlay => {
     overlay.addEventListener('click', e => {
       if (e.target === overlay && overlay.id !== 'modal-draw-reveal') {
+        if (overlay.id === 'modal-secret-chat') stopChatPolling();
         closeModal(overlay.id);
       }
     });
@@ -1086,6 +1123,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('btn-logout').addEventListener('click', () => {
+    stopChatPolling();
     DataService.logout();
     cachedMatch = null;
     updateAuthUI();
@@ -1521,6 +1559,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('btn-switch-room').addEventListener('click', () => {
+    stopChatPolling();
     DataService.setActiveRoomId(null);
     DataService.setActiveParticipantId(null);
     cachedMatch = null;
@@ -1652,6 +1691,94 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     openModal('modal-recipient-wishlist');
+  });
+
+  // Anonymous Post-Draw Chat
+  let activeChatDirection = 'to_giftee';
+  let chatPollTimer = null;
+
+  async function loadChatThread() {
+    const roomCode = DataService.getActiveRoomId();
+    const participantId = DataService.getActiveParticipantId();
+    const listEl = document.getElementById('chat-messages-list');
+    const subEl = document.getElementById('chat-peer-subtitle');
+    if (!roomCode || !participantId || !listEl) return;
+
+    const res = await DataService.getMessages(roomCode, participantId, activeChatDirection);
+    if (!res.ok) {
+      listEl.innerHTML = `<p class="card-helper-text">${res.error}</p>`;
+      return;
+    }
+
+    subEl.textContent =
+      activeChatDirection === 'from_santa'
+        ? 'Your Secret Santa stays anonymous here.'
+        : `Chatting with ${res.peerLabel} (they see you as "Your Secret Santa").`;
+
+    if (!res.messages.length) {
+      listEl.innerHTML = '<p class="card-helper-text">No messages yet. Say hi!</p>';
+      return;
+    }
+
+    listEl.innerHTML = '';
+    res.messages.forEach(msg => {
+      const bubble = document.createElement('div');
+      bubble.className = `chat-bubble ${msg.is_mine ? 'mine' : ''}`;
+      bubble.innerHTML = `<div class="chat-meta"></div><div class="chat-body"></div>`;
+      bubble.querySelector('.chat-meta').textContent = msg.sender_label;
+      bubble.querySelector('.chat-body').textContent = msg.text;
+      listEl.appendChild(bubble);
+    });
+    listEl.scrollTop = listEl.scrollHeight;
+  }
+
+  function stopChatPolling() {
+    if (chatPollTimer) {
+      clearInterval(chatPollTimer);
+      chatPollTimer = null;
+    }
+  }
+
+  document.getElementById('btn-open-secret-chat').addEventListener('click', async () => {
+    activeChatDirection = 'to_giftee';
+    document.querySelectorAll('.chat-tab').forEach(t => {
+      t.classList.toggle('active', t.dataset.chatDir === activeChatDirection);
+    });
+    openModal('modal-secret-chat');
+    await loadChatThread();
+    stopChatPolling();
+    chatPollTimer = setInterval(loadChatThread, 10000);
+  });
+
+  document.querySelectorAll('.chat-tab').forEach(tab => {
+    tab.addEventListener('click', async () => {
+      activeChatDirection = tab.dataset.chatDir;
+      document.querySelectorAll('.chat-tab').forEach(t => {
+        t.classList.toggle('active', t.dataset.chatDir === activeChatDirection);
+      });
+      await loadChatThread();
+    });
+  });
+
+  document.querySelectorAll('[data-close-modal="modal-secret-chat"]').forEach(btn => {
+    btn.addEventListener('click', stopChatPolling);
+  });
+
+  document.getElementById('form-secret-chat').addEventListener('submit', async e => {
+    e.preventDefault();
+    const roomCode = DataService.getActiveRoomId();
+    const participantId = DataService.getActiveParticipantId();
+    const input = document.getElementById('chat-input');
+    const text = input.value.trim();
+    if (!roomCode || !participantId || !text) return;
+
+    const res = await DataService.sendMessage(roomCode, participantId, activeChatDirection, text);
+    if (!res.ok) {
+      showToast(res.error, 'error');
+      return;
+    }
+    input.value = '';
+    await loadChatThread();
   });
 
   // Wishlist Item Form (Unique Items + Live PUT /wishlist)

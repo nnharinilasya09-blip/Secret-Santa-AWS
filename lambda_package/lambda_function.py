@@ -2,7 +2,7 @@
 Secret Santa - AWS Lambda API
 Handles Cognito Email OTP authentication, password reset, profile updates,
 room creation, participant joining (idempotent), room retrieval, unique wishlists,
-gift exclusions, server-side draw, and match reveal.
+gift exclusions, server-side draw, match reveal, and anonymous post-draw chat.
 """
 
 import json
@@ -381,7 +381,6 @@ def update_profile(body):
             "message": e.response["Error"]["Message"]
         })
 
-    # If the user is currently in a room, sync their name, city, and address in DynamoDB
     if room_code and participant_id:
         if not city or not address:
             raise ValueError("City and delivery address are required.")
@@ -412,7 +411,7 @@ def update_profile(body):
 
 
 # --------------------------------------------------
-# ROOMS, WISHLISTS, EXCLUSIONS, DRAW & MATCH
+# ROOMS, WISHLISTS, EXCLUSIONS, DRAW, MATCH & CHAT
 # --------------------------------------------------
 
 def create_room(body):
@@ -539,7 +538,6 @@ def join_room(room_code, body):
             "message": "Room not found. Check your invitation code."
         })
 
-    # Check if this account already joined the room (handles both new and older rooms)
     existing_items = query_room(participant["room_code"])
     for item in existing_items:
         if item.get("SK", "").startswith("PARTICIPANT#"):
@@ -700,7 +698,6 @@ def update_wishlist(room_code, participant_id, body):
     if not isinstance(items, list) or len(items) > 10:
         raise ValueError("Wishlist items must be a list of up to 10 slots.")
 
-    # Ensure all non-empty wishlist item names are unique (case-insensitive)
     seen_names = set()
     for item in items:
         if item is not None:
@@ -959,6 +956,127 @@ def get_match(room_code, participant_id):
     })
 
 
+def _find_santa_for_participant(assignments, participant_id):
+    for giver_id, receiver_id in (assignments or {}).items():
+        if receiver_id == participant_id:
+            return giver_id
+    return None
+
+
+def _resolve_chat_thread(room, participant_id, direction):
+    if room.get("status") != "DRAWN":
+        raise ValueError("Anonymous messaging unlocks after the Secret Santa draw is completed.")
+
+    assignments = room.get("assignments") or {}
+    if participant_id not in assignments:
+        raise ValueError("Participant is not part of this room's draw.")
+
+    if direction == "to_giftee":
+        giftee_id = assignments[participant_id]
+        return participant_id, giftee_id, "giftee"
+    if direction == "from_santa":
+        santa_id = _find_santa_for_participant(assignments, participant_id)
+        if not santa_id:
+            raise ValueError("Assigned Secret Santa not found.")
+        return santa_id, participant_id, "santa"
+    raise ValueError("Invalid chat direction. Use 'to_giftee' or 'from_santa'.")
+
+
+def get_messages(room_code, participant_id, direction):
+    room_code = validate_room_code(room_code)
+    if not participant_id:
+        raise ValueError("Participant ID is required.")
+
+    room = get_item(f"ROOM#{room_code}", "METADATA")
+    if room is None:
+        return create_response(404, {"success": False, "message": "Room not found."})
+
+    santa_id, giftee_id, role = _resolve_chat_thread(room, participant_id, direction)
+    thread_prefix = f"MSG#{santa_id}#{giftee_id}#"
+
+    items = query_room(room_code)
+    messages = []
+    for item in items:
+        sk = item.get("SK", "")
+        if sk.startswith(thread_prefix):
+            sender_id = item.get("sender_id")
+            is_mine = sender_id == participant_id
+            messages.append({
+                "message_id": item.get("message_id"),
+                "sender_label": "You" if is_mine else ("Your Secret Santa" if role == "santa" else item.get("sender_name", "Giftee")),
+                "is_mine": is_mine,
+                "text": item.get("text", ""),
+                "created_at": item.get("created_at", "")
+            })
+
+    messages.sort(key=lambda m: m["created_at"])
+
+    other_participant = get_item(
+        f"ROOM#{room_code}",
+        f"PARTICIPANT#{giftee_id if role == 'giftee' else santa_id}"
+    )
+    peer_label = (
+        other_participant.get("participant_name", "Your Giftee")
+        if role == "giftee" and other_participant
+        else "Your Secret Santa"
+    )
+
+    return create_response(200, {
+        "success": True,
+        "direction": direction,
+        "peer_label": peer_label,
+        "messages": messages
+    })
+
+
+def send_message(room_code, participant_id, body):
+    room_code = validate_room_code(room_code)
+    if not participant_id:
+        raise ValueError("Participant ID is required.")
+
+    direction = str(body.get("direction") or "to_giftee").strip()
+    text = str(body.get("text") or "").strip()
+    if not text:
+        raise ValueError("Message cannot be empty.")
+    if len(text) > 600:
+        raise ValueError("Message must be 600 characters or fewer.")
+
+    room = get_item(f"ROOM#{room_code}", "METADATA")
+    if room is None:
+        return create_response(404, {"success": False, "message": "Room not found."})
+
+    sender = get_item(f"ROOM#{room_code}", f"PARTICIPANT#{participant_id}")
+    if sender is None:
+        return create_response(404, {"success": False, "message": "Participant not found."})
+
+    santa_id, giftee_id, _ = _resolve_chat_thread(room, participant_id, direction)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    msg_id = str(uuid.uuid4())
+    safe_ts = now_iso.replace(":", "-")
+
+    msg_item = {
+        "PK": f"ROOM#{room_code}",
+        "SK": f"MSG#{santa_id}#{giftee_id}#{safe_ts}#{msg_id[:8]}",
+        "message_id": msg_id,
+        "sender_id": participant_id,
+        "sender_name": sender.get("participant_name", "Participant"),
+        "text": text,
+        "created_at": now_iso
+    }
+    save_item(msg_item)
+
+    return create_response(201, {
+        "success": True,
+        "message": {
+            "message_id": msg_id,
+            "sender_label": "You",
+            "is_mine": True,
+            "text": text,
+            "created_at": now_iso
+        }
+    })
+
+
 def lambda_handler(event, context):
     try:
         method = (
@@ -975,12 +1093,13 @@ def lambda_handler(event, context):
             })
 
         path_parameters = event.get("pathParameters") or {}
+        query_params = event.get("queryStringParameters") or {}
         route_key = event.get("routeKey", "")
         path = (event.get("rawPath") or event.get("path", "")).rstrip("/")
         room_code = extract_room_code(path_parameters, path)
         participant_id = extract_participant_id(path_parameters, path)
+        direction = str(query_params.get("direction") or "to_giftee").strip()
 
-        # Only parse JSON body for methods that send one
         body = parse_body(event) if method in ("POST", "PUT") else {}
 
         # POST /auth/register
@@ -1070,6 +1189,20 @@ def lambda_handler(event, context):
             or (room_code and participant_id and path.endswith("/match"))
         ):
             return get_match(room_code, participant_id)
+
+        # GET /rooms/{room_code}/participants/{participant_id}/messages
+        if method == "GET" and (
+            route_key == "GET /rooms/{room_code}/participants/{participant_id}/messages"
+            or (room_code and participant_id and path.endswith("/messages"))
+        ):
+            return get_messages(room_code, participant_id, direction)
+
+        # POST /rooms/{room_code}/participants/{participant_id}/messages
+        if method == "POST" and (
+            route_key == "POST /rooms/{room_code}/participants/{participant_id}/messages"
+            or (room_code and participant_id and path.endswith("/messages"))
+        ):
+            return send_message(room_code, participant_id, body)
 
         return create_response(404, {
             "success": False,
