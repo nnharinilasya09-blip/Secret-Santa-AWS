@@ -137,31 +137,29 @@ Secret Santa uses AWS services to support its backend infrastructure.
 ##  Project Structure
 
 Secret-Santa/
-│
-├── frontend/
-│   ├── index.html
-│   ├── style.css
-│   ├── app.js
-│   └── config.js
-│
-├── backend/
-│   ├── lambda_function.py
-│   ├── santa_matcher.py
-│   ├── db.py
-│   ├── validators.py
-│   └── requirements.txt
-│
-├── tests/
-│    |__ test_matcher.py
-│   
-│
-├── docs/
-│   ├── api-contract.md
-│   ├── architecture.md
-│   └── demo-script.md
-│
-├── .gitignore
-└── README.md
+ frontend/
+     index.html
+     style.css
+     app.js
+     config.js
+ backend/
+     lambda_function.py
+     santa_matcher.py
+     db.py
+     validators.py
+     requirements.txt
+
+ tests/
+    test_matcher.py
+   
+
+ docs/
+    api-contract.md
+    architecture.md
+    demo-script.md
+
+.gitignore
+README.md
 
 ##  Getting Started
 
