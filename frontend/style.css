@@ -1341,3 +1341,34 @@ main, header, footer {
   .countdown-widget { bottom: 12px; left: 12px; width: 248px; padding: 0.75rem 0.9rem; }
   .time-value { font-size: 0.95rem; }
 }
+/* Password Show / Hide Toggle */
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input-wrap input {
+  width: 100%;
+  padding-right: 2.75rem;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 0.75rem;
+  background: none;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  padding: 0.25rem;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s ease;
+}
+
+.password-toggle:hover {
+  color: #1d3557;
+}
+

@@ -603,11 +603,21 @@
         </div>
         <div class="form-group">
           <label for="reg-password">Password</label>
-          <input type="password" id="reg-password" placeholder="Min 8 chars, 1 uppercase, 1 number" required />
+          <div class="password-input-wrap">
+            <input type="password" id="reg-password" placeholder="Min 8 chars, 1 uppercase, 1 number" required />
+            <button type="button" class="password-toggle" data-target="reg-password" aria-label="Show password">
+              <i class="fa-regular fa-eye"></i>
+            </button>
+          </div>
         </div>
         <div class="form-group">
           <label for="reg-confirm">Confirm Password</label>
-          <input type="password" id="reg-confirm" placeholder="Re-enter your password" required />
+          <div class="password-input-wrap">
+            <input type="password" id="reg-confirm" placeholder="Re-enter your password" required />
+            <button type="button" class="password-toggle" data-target="reg-confirm" aria-label="Show password">
+              <i class="fa-regular fa-eye"></i>
+            </button>
+          </div>
         </div>
         <div class="form-error hidden" id="reg-error"></div>
         <button type="submit" class="btn btn-primary btn-full">Register &amp; Verify Email</button>
@@ -673,7 +683,15 @@
         </div>
         <div class="form-group">
           <label for="signin-password">Password</label>
-          <input type="password" id="signin-password" placeholder="Enter your password" required />
+          <div class="password-input-wrap">
+            <input type="password" id="signin-password" placeholder="Enter your password" required />
+            <button type="button" class="password-toggle" data-target="signin-password" aria-label="Show password">
+              <i class="fa-regular fa-eye"></i>
+            </button>
+          </div>
+        </div>
+        <div style="text-align: right; margin: -0.5rem 0 1rem;">
+          <button type="button" class="text-link" id="btn-open-forgot-password">Forgot password?</button>
         </div>
         <div class="form-error hidden" id="signin-error"></div>
         <button type="submit" class="btn btn-primary btn-full">Sign In</button>
@@ -682,6 +700,65 @@
           <button type="button" class="text-link" id="switch-to-register">Create an account</button>
         </p>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal: Forgot Password -->
+  <div class="modal-overlay hidden" id="modal-forgot-password" role="dialog" aria-modal="true" aria-labelledby="forgot-title">
+    <div class="modal-card">
+      <button type="button" class="modal-close" data-close-modal="modal-forgot-password" aria-label="Close modal">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="modal-header">
+        <span class="modal-eyebrow">Account Recovery</span>
+        <h3 id="forgot-title">Reset Your Password</h3>
+      </div>
+
+      <!-- Step 1: Request Reset OTP -->
+      <form id="form-forgot-request" novalidate>
+        <p class="card-helper-text">Enter your registered email address and we'll send you a 6-digit reset code.</p>
+        <div class="form-group">
+          <label for="forgot-email">Email Address</label>
+          <input type="email" id="forgot-email" placeholder="clara@example.com" required />
+        </div>
+        <div class="form-error hidden" id="forgot-request-error"></div>
+        <button type="submit" class="btn btn-primary btn-full">Send Reset Code</button>
+      </form>
+
+      <!-- Step 2: Enter OTP & New Password -->
+      <form id="form-forgot-confirm" class="hidden" novalidate>
+        <p class="card-helper-text">
+          Enter the 6-digit code sent to <strong id="forgot-email-display"></strong> and choose a new password.
+        </p>
+        <div class="form-group">
+          <label for="forgot-otp">6-Digit Reset Code</label>
+          <input
+            type="text"
+            id="forgot-otp"
+            inputmode="numeric"
+            maxlength="6"
+            placeholder="123456"
+            autocomplete="one-time-code"
+            required
+          />
+        </div>
+        <div class="form-group">
+          <label for="forgot-new-password">New Password</label>
+          <div class="password-input-wrap">
+            <input type="password" id="forgot-new-password" placeholder="Min 8 chars, 1 uppercase, 1 number" required />
+            <button type="button" class="password-toggle" data-target="forgot-new-password" aria-label="Show password">
+              <i class="fa-regular fa-eye"></i>
+            </button>
+          </div>
+        </div>
+        <div class="form-error hidden" id="forgot-confirm-error"></div>
+        <button type="submit" class="btn btn-primary btn-full">Update Password</button>
+      </form>
+
+      <p class="modal-switch">
+        Remembered your password?
+        <button type="button" class="text-link" id="switch-forgot-to-signin">Back to Sign In</button>
+      </p>
     </div>
   </div>
 
@@ -883,6 +960,7 @@
   </div>
 
   <!-- JavaScript -->
+  <script src="config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

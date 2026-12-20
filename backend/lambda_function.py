@@ -1,8 +1,8 @@
 """
 Secret Santa - AWS Lambda API
-Handles Cognito Email OTP authentication, room creation, participant joining
-(idempotent), room retrieval, wishlists, gift exclusions, server-side draw,
-and match reveal.
+Handles Cognito Email OTP authentication, password reset, room creation,
+participant joining (idempotent), room retrieval, wishlists, gift exclusions,
+server-side draw, and match reveal.
 """
 
 import json
@@ -219,6 +219,79 @@ def resend_otp(body):
             "message": "A new OTP code has been sent to your email."
         })
     except ClientError as e:
+        return create_response(400, {
+            "success": False,
+            "message": e.response["Error"]["Message"]
+        })
+
+
+def forgot_password(body):
+    email = str(body.get("email") or "").strip().lower()
+    if not email:
+        raise ValueError("Email address is required.")
+
+    if not COGNITO_CLIENT_ID:
+        raise RuntimeError("COGNITO_CLIENT_ID environment variable is not configured.")
+
+    try:
+        cognito.forgot_password(
+            ClientId=COGNITO_CLIENT_ID,
+            Username=email
+        )
+        return create_response(200, {
+            "success": True,
+            "message": "Password reset OTP sent to your email!"
+        })
+    except ClientError as e:
+        code = e.response["Error"]["Code"]
+        if code == "UserNotFoundException":
+            return create_response(404, {
+                "success": False,
+                "message": "No account found with this email address."
+            })
+        if code == "InvalidParameterException":
+            return create_response(400, {
+                "success": False,
+                "message": "Please verify your email address before resetting your password."
+            })
+        return create_response(400, {
+            "success": False,
+            "message": e.response["Error"]["Message"]
+        })
+
+
+def confirm_forgot_password(body):
+    email = str(body.get("email") or "").strip().lower()
+    otp_code = str(body.get("otp") or "").strip()
+    new_password = str(body.get("new_password") or "")
+
+    if not email or not otp_code or not new_password:
+        raise ValueError("Email, 6-digit OTP code, and new password are required.")
+
+    if len(new_password) < 8 or not re.search(r"[A-Z]", new_password) or not re.search(r"[0-9]", new_password):
+        raise ValueError("Password must be at least 8 characters and include 1 uppercase letter and 1 number.")
+
+    if not COGNITO_CLIENT_ID:
+        raise RuntimeError("COGNITO_CLIENT_ID environment variable is not configured.")
+
+    try:
+        cognito.confirm_forgot_password(
+            ClientId=COGNITO_CLIENT_ID,
+            Username=email,
+            ConfirmationCode=otp_code,
+            Password=new_password
+        )
+        return create_response(200, {
+            "success": True,
+            "message": "Password reset successful! You can now sign in with your new password."
+        })
+    except ClientError as e:
+        code = e.response["Error"]["Code"]
+        if code in ("CodeMismatchException", "ExpiredCodeException"):
+            return create_response(400, {
+                "success": False,
+                "message": "Invalid or expired OTP code. Please try again."
+            })
         return create_response(400, {
             "success": False,
             "message": e.response["Error"]["Message"]
@@ -848,6 +921,18 @@ def lambda_handler(event, context):
             route_key == "POST /auth/resend-otp" or path.endswith("/auth/resend-otp")
         ):
             return resend_otp(body)
+
+        # POST /auth/forgot-password
+        if method == "POST" and (
+            route_key == "POST /auth/forgot-password" or path.endswith("/auth/forgot-password")
+        ):
+            return forgot_password(body)
+
+        # POST /auth/confirm-forgot-password
+        if method == "POST" and (
+            route_key == "POST /auth/confirm-forgot-password" or path.endswith("/auth/confirm-forgot-password")
+        ):
+            return confirm_forgot_password(body)
 
         # POST /rooms
         if method == "POST" and (route_key == "POST /rooms" or path.endswith("/rooms")):

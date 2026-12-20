@@ -1,8 +1,9 @@
 /**
  * Secret Santa — Full-Stack Serverless Frontend Application
  * Connected to AWS API Gateway + Python Lambda + DynamoDB + Amazon Cognito
- * Features: Cognito Email OTP Auth, Idempotent Room Join, Auto-Restore Room on Login,
- *           10-Box Wishlists, Exclusions, Server-Side Draw, and Match Reveal.
+ * Features: Cognito Email OTP Auth, Forgot Password Recovery, Password Visibility Toggle,
+ *           Idempotent Room Join, Auto-Restore Room on Login, 10-Box Wishlists,
+ *           Exclusions, Server-Side Draw, and Match Reveal.
  */
 
 'use strict';
@@ -41,7 +42,7 @@ const DataService = {
     localStorage.setItem(key, JSON.stringify(value));
   },
 
-  /* --- Authentication (Amazon Cognito + Email OTP) --- */
+  /* --- Authentication (Amazon Cognito + Email OTP + Password Recovery) --- */
   async registerUser({ fullName, email, password }) {
     try {
       const response = await fetch(`${API_BASE_URL}/auth/register`, {
@@ -119,6 +120,48 @@ const DataService = {
     } catch (err) {
       console.error('Resend OTP error:', err);
       return { ok: false, error: 'Network error while resending OTP.' };
+    }
+  },
+
+  async forgotPassword(email) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim().toLowerCase() })
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { ok: false, error: data.message || 'Could not send reset code.' };
+      }
+      return { ok: true, message: data.message };
+    } catch (err) {
+      console.error('Forgot password error:', err);
+      return { ok: false, error: 'Network error while requesting password reset.' };
+    }
+  },
+
+  async confirmForgotPassword({ email, otp, newPassword }) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/confirm-forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          otp: otp.trim(),
+          new_password: newPassword
+        })
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { ok: false, error: data.message || 'Could not reset password.' };
+      }
+      return { ok: true, message: data.message };
+    } catch (err) {
+      console.error('Confirm forgot password error:', err);
+      return { ok: false, error: 'Network error while resetting password.' };
     }
   },
 
@@ -961,6 +1004,22 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  // Show / Hide Password Toggle
+  document.querySelectorAll('.password-toggle').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const input = document.getElementById(btn.dataset.target);
+      if (!input) return;
+
+      const isHidden = input.type === 'password';
+      input.type = isHidden ? 'text' : 'password';
+
+      const icon = btn.querySelector('i');
+      icon.classList.toggle('fa-eye', !isHidden);
+      icon.classList.toggle('fa-eye-slash', isHidden);
+      btn.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+    });
+  });
+
   // Auth Modal Triggers
   document.getElementById('btn-open-signin').addEventListener('click', () => openModal('modal-signin'));
   document.getElementById('btn-open-register').addEventListener('click', () => openModal('modal-register'));
@@ -1118,6 +1177,83 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!email) return;
     const res = await DataService.resendOtp(email);
     showToast(res.ok ? res.message : res.error, res.ok ? 'success' : 'error');
+  });
+
+  // Forgot Password Flow
+  document.getElementById('btn-open-forgot-password').addEventListener('click', () => {
+    const prefillEmail = document.getElementById('signin-email').value.trim();
+    document.getElementById('forgot-email').value = prefillEmail;
+    document.getElementById('form-forgot-request').classList.remove('hidden');
+    document.getElementById('form-forgot-confirm').classList.add('hidden');
+    document.getElementById('forgot-request-error').classList.add('hidden');
+    document.getElementById('forgot-confirm-error').classList.add('hidden');
+    closeModal('modal-signin');
+    openModal('modal-forgot-password');
+  });
+
+  document.getElementById('switch-forgot-to-signin').addEventListener('click', () => {
+    closeModal('modal-forgot-password');
+    openModal('modal-signin');
+  });
+
+  document.getElementById('form-forgot-request').addEventListener('submit', async e => {
+    e.preventDefault();
+    const email = document.getElementById('forgot-email').value.trim();
+    const errEl = document.getElementById('forgot-request-error');
+
+    if (!email) {
+      errEl.textContent = 'Please enter your email address.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const res = await DataService.forgotPassword(email);
+    if (!res.ok) {
+      errEl.textContent = res.error;
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    errEl.classList.add('hidden');
+    document.getElementById('forgot-email-display').textContent = email;
+    document.getElementById('forgot-otp').value = '';
+    document.getElementById('forgot-new-password').value = '';
+    document.getElementById('form-forgot-request').classList.add('hidden');
+    document.getElementById('form-forgot-confirm').classList.remove('hidden');
+    showToast('Reset code sent! Check your email inbox.');
+  });
+
+  document.getElementById('form-forgot-confirm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const email = document.getElementById('forgot-email').value.trim();
+    const otp = document.getElementById('forgot-otp').value.trim();
+    const newPassword = document.getElementById('forgot-new-password').value;
+    const errEl = document.getElementById('forgot-confirm-error');
+
+    if (!otp || otp.length < 6) {
+      errEl.textContent = 'Please enter the 6-digit reset code from your email.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    if (newPassword.length < 8 || !/[A-Z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+      errEl.textContent = 'Password must be at least 8 characters and include 1 uppercase letter and 1 number.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const res = await DataService.confirmForgotPassword({ email, otp, newPassword });
+    if (!res.ok) {
+      errEl.textContent = res.error;
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    errEl.classList.add('hidden');
+    closeModal('modal-forgot-password');
+    document.getElementById('signin-email').value = email;
+    document.getElementById('signin-password').value = '';
+    openModal('modal-signin');
+    showToast('Password updated! You can now sign in.');
   });
 
   function handlePendingAuthAction() {
