@@ -131,7 +131,10 @@ Secret Santa uses AWS services to support its backend infrastructure.
  Version Control -- Git, GitHub 
  Development Environment -- Visual Studio Code 
 
----
+## AI Tools Used
+Gemini
+Claude
+Chatgpt
 
 ##  Project Structure
 
