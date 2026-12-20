@@ -72,13 +72,12 @@ Our goal is to transform a traditionally manual activity into a seamless digital
 ##  AWS Architecture
 
 Secret Santa uses AWS services to support its backend infrastructure.
-|--------------------|-----------------------------------------------------------------------------|
-| AWS Service        |                           Purpose                                           |
-|--------------------|-----------------------------------------------------------------------------|  
-| Amazon API Gateway | Exposes HTTP API endpoints and connects frontend requests to backend logic. |
-| AWS Lambda         | Executes Python backend functions without managing servers.                 |
-| Amazon DynamoDB    | Stores application data using a NoSQL database.                             |
-|--------------------|-----------------------------------------------------------------------------|
+
+                                                                            
+ 
+ Amazon API Gateway -- Exposes HTTP API endpoints and connects frontend requests to backend logic. 
+ AWS Lambda      --    Executes Python backend functions without managing servers.                 
+ Amazon DynamoDB --    Stores application data using a NoSQL database.                             
 
  ## Architecture Flow
 
