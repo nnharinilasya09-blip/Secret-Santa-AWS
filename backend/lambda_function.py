@@ -1,8 +1,8 @@
 """
 Secret Santa - AWS Lambda API
 Handles Cognito Email OTP authentication, password reset, room creation,
-participant joining (idempotent), room retrieval, wishlists, gift exclusions,
-server-side draw, and match reveal.
+participant joining (idempotent), room retrieval, unique wishlists,
+gift exclusions, server-side draw, and match reveal.
 """
 
 import json
@@ -370,6 +370,9 @@ def create_room(body):
         or ""
     ).strip()
 
+    if not organizer_address:
+        raise ValueError("Organizer delivery address is required.")
+
     organizer_user_id = str(body.get("user_id") or "").strip()
 
     room_code = None
@@ -458,6 +461,9 @@ def join_room(room_code, body):
         raise ValueError("City is required to join a room.")
 
     address = str(participant.get("address") or body.get("address") or "").strip()
+    if not address:
+        raise ValueError("Delivery address is required to join a room.")
+
     user_id = str(body.get("user_id") or "").strip()
 
     room = get_item(f"ROOM#{participant['room_code']}", "METADATA")
@@ -628,6 +634,20 @@ def update_wishlist(room_code, participant_id, body):
     items = body.get("items")
     if not isinstance(items, list) or len(items) > 10:
         raise ValueError("Wishlist items must be a list of up to 10 slots.")
+
+    # Ensure all non-empty wishlist item names are unique (case-insensitive)
+    seen_names = set()
+    for item in items:
+        if item is not None:
+            if not isinstance(item, dict):
+                raise ValueError("Each wishlist item must be an object.")
+            name = str(item.get("name") or "").strip()
+            if not name:
+                raise ValueError("Each filled wishlist slot must include a gift name.")
+            normalized = name.lower()
+            if normalized in seen_names:
+                raise ValueError(f"Duplicate wishlist item '{name}' is not allowed. Each gift must be unique.")
+            seen_names.add(normalized)
 
     filled_count = sum(1 for item in items if item is not None)
     completed = bool(body.get("completed", False))
