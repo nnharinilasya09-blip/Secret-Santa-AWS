@@ -129,39 +129,29 @@
             <div class="festive-characters" aria-hidden="true">
               <!-- Santa Claus SVG -->
               <svg class="char-svg char-santa" viewBox="0 0 120 150" xmlns="http://www.w3.org/2000/svg">
-                <!-- Hat -->
                 <path d="M28 52 Q60 6 95 45 L88 56 L28 56 Z" fill="#E63946"/>
                 <circle cx="96" cy="46" r="8" fill="#FFFFFF"/>
                 <rect x="24" y="48" width="68" height="12" rx="6" fill="#FFFFFF"/>
-                <!-- Face -->
                 <circle cx="58" cy="70" r="22" fill="#FFD6BA"/>
-                <!-- Eyes & Rosy Cheeks -->
                 <circle cx="50" cy="67" r="2.8" fill="#1D3557"/>
                 <circle cx="66" cy="67" r="2.8" fill="#1D3557"/>
                 <circle cx="43" cy="73" r="4" fill="#FF8FA3" opacity="0.7"/>
                 <circle cx="73" cy="73" r="4" fill="#FF8FA3" opacity="0.7"/>
                 <circle cx="58" cy="72" r="3.5" fill="#E63946"/>
-                <!-- Beard -->
                 <path d="M35 74 Q58 108 81 74 Q74 96 58 98 Q42 96 35 74 Z" fill="#FFFFFF"/>
-                <!-- Suit -->
                 <path d="M30 96 Q58 88 86 96 L92 138 L24 138 Z" fill="#E63946"/>
                 <rect x="26" y="114" width="64" height="9" fill="#1D3557"/>
                 <rect x="52" y="112" width="12" height="13" rx="2" fill="#FFD166"/>
-                <!-- Waving Hand -->
                 <circle cx="95" cy="96" r="8" fill="#FFFFFF"/>
               </svg>
 
               <!-- Christmas Tree SVG -->
               <svg class="char-svg char-tree" viewBox="0 0 140 175" xmlns="http://www.w3.org/2000/svg">
-                <!-- Trunk -->
                 <rect x="58" y="138" width="24" height="28" rx="4" fill="#8D5524"/>
-                <!-- Tree Layers -->
                 <polygon points="70,22 28,74 112,74" fill="#2A9D8F"/>
                 <polygon points="70,48 20,108 120,108" fill="#1E824C"/>
                 <polygon points="70,76 12,142 128,142" fill="#146C43"/>
-                <!-- Star -->
                 <polygon class="tree-star" points="70,4 74,15 86,15 76,22 80,33 70,26 60,33 64,22 54,15 66,15" fill="#FFD166"/>
-                <!-- Ornaments -->
                 <circle class="orn-twinkle" cx="54" cy="64" r="5" fill="#E63946"/>
                 <circle class="orn-twinkle d2" cx="84" cy="66" r="5" fill="#FFD166"/>
                 <circle class="orn-twinkle d3" cx="46" cy="98" r="5.5" fill="#FF9F1C"/>
@@ -174,24 +164,18 @@
 
               <!-- Snowman SVG -->
               <svg class="char-svg char-snowman" viewBox="0 0 120 150" xmlns="http://www.w3.org/2000/svg">
-                <!-- Body -->
                 <circle cx="60" cy="112" r="28" fill="#FFFFFF"/>
                 <circle cx="60" cy="70" r="20" fill="#FFFFFF"/>
-                <!-- Scarf -->
                 <rect x="42" y="84" width="36" height="9" rx="4" fill="#E63946"/>
                 <path d="M68 90 L78 112 L68 114 L61 92 Z" fill="#E63946"/>
-                <!-- Top Hat -->
                 <rect x="38" y="48" width="44" height="6" rx="3" fill="#1D3557"/>
                 <rect x="46" y="24" width="28" height="25" rx="4" fill="#1D3557"/>
                 <rect x="46" y="42" width="28" height="5" fill="#E63946"/>
-                <!-- Face -->
                 <circle cx="53" cy="66" r="2.5" fill="#1D3557"/>
                 <circle cx="67" cy="66" r="2.5" fill="#1D3557"/>
                 <polygon points="60,70 76,73 60,76" fill="#FF7B00"/>
-                <!-- Buttons -->
                 <circle cx="60" cy="104" r="3" fill="#1D3557"/>
                 <circle cx="60" cy="116" r="3" fill="#1D3557"/>
-                <!-- Stick Arms -->
                 <line x1="36" y1="104" x2="14" y2="88" stroke="#8D5524" stroke-width="4" stroke-linecap="round"/>
                 <line x1="84" y1="104" x2="106" y2="88" stroke="#8D5524" stroke-width="4" stroke-linecap="round"/>
               </svg>
@@ -384,7 +368,7 @@
           <span class="section-eyebrow">10 Gift Boxes</span>
           <h2 class="section-title">Every Wish Deserves a Little Magic</h2>
           <p class="section-subtitle">
-            Click any gift box below to add a wish. Fill at least <strong>4 out of 10</strong> boxes to be ready for the Secret Santa draw.
+            Click any gift box below to add a unique wish. Fill at least <strong>4 out of 10</strong> boxes to be ready for the Secret Santa draw.
           </p>
         </div>
 
@@ -762,7 +746,7 @@
     </div>
   </div>
 
-  <!-- Modal: Create Room -->
+  <!-- Modal: Create Room (City & Address Mandatory) -->
   <div class="modal-overlay hidden" id="modal-create-room" role="dialog" aria-modal="true" aria-labelledby="create-room-title">
     <div class="modal-card modal-lg">
       <button type="button" class="modal-close" data-close-modal="modal-create-room" aria-label="Close modal">
@@ -789,8 +773,8 @@
             <input type="text" id="room-organizer-city" placeholder="e.g., Hyderabad" required />
           </div>
           <div class="form-group">
-            <label for="room-organizer-address">Your Address (Optional)</label>
-            <input type="text" id="room-organizer-address" placeholder="Street, apartment, postal code" />
+            <label for="room-organizer-address">Your Delivery Address *</label>
+            <input type="text" id="room-organizer-address" placeholder="Street, apartment, postal code" required />
           </div>
         </div>
         <div class="form-row">
@@ -848,7 +832,7 @@
     </div>
   </div>
 
-  <!-- Modal: Join Room (City Mandatory, Address Optional) -->
+  <!-- Modal: Join Room (City & Address Mandatory) -->
   <div class="modal-overlay hidden" id="modal-join-room" role="dialog" aria-modal="true" aria-labelledby="join-room-title">
     <div class="modal-card">
       <button type="button" class="modal-close" data-close-modal="modal-join-room" aria-label="Close modal">
@@ -872,8 +856,8 @@
           <input type="text" id="join-city" placeholder="e.g., Hyderabad" required />
         </div>
         <div class="form-group">
-          <label for="join-address">Delivery Address (Optional)</label>
-          <textarea id="join-address" rows="2" placeholder="Street, apartment, landmark, postal code (shared only with your Secret Santa)"></textarea>
+          <label for="join-address">Delivery Address *</label>
+          <textarea id="join-address" rows="2" placeholder="Street, apartment, landmark, postal code (shared only with your Secret Santa)" required></textarea>
         </div>
         <div class="form-error hidden" id="join-room-error"></div>
         <button type="submit" class="btn btn-primary btn-full">

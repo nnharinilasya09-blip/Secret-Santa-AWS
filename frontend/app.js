@@ -2,8 +2,8 @@
  * Secret Santa — Full-Stack Serverless Frontend Application
  * Connected to AWS API Gateway + Python Lambda + DynamoDB + Amazon Cognito
  * Features: Cognito Email OTP Auth, Forgot Password Recovery, Password Visibility Toggle,
- *           Idempotent Room Join, Auto-Restore Room on Login, 10-Box Wishlists,
- *           Exclusions, Server-Side Draw, and Match Reveal.
+ *           Idempotent Room Join, Mandatory Address, Auto-Restore Room on Login,
+ *           Unique 10-Box Wishlists, Exclusions, Server-Side Draw, and Match Reveal.
  */
 
 'use strict';
@@ -234,7 +234,7 @@ const DataService = {
     }
   },
 
-  /* --- Wishlists (10 slots, synced to DynamoDB when inside a room) --- */
+  /* --- Wishlists (10 unique slots, synced to DynamoDB when inside a room) --- */
   _getWishlistKey() {
     const user = this.getSession();
     return user ? user.id : 'guest';
@@ -256,6 +256,14 @@ const DataService = {
     const all = this._read(STORAGE_KEYS.WISHLISTS, {});
     all[ownerId] = wishlist;
     this._write(STORAGE_KEYS.WISHLISTS, all);
+  },
+
+  hasDuplicateWish(name, excludeSlotIndex = -1) {
+    const normalized = name.trim().toLowerCase();
+    const current = this.getCurrentWishlist();
+    return current.items.some(
+      (item, idx) => idx !== excludeSlotIndex && item && item.name.trim().toLowerCase() === normalized
+    );
   },
 
   saveWishlistSlot(slotIndex, itemData) {
@@ -396,7 +404,7 @@ const DataService = {
           room_name: roomName.trim(),
           organizer_name: organizerName.trim(),
           organizer_city: organizerCity.trim(),
-          organizer_address: (organizerAddress || '').trim(),
+          organizer_address: organizerAddress.trim(),
           budget: Number(budget),
           currency,
           reveal_date: revealDate,
@@ -442,7 +450,7 @@ const DataService = {
           user_id: session.id,
           participant_name: participantName.trim(),
           city: city.trim(),
-          address: (address || '').trim()
+          address: address.trim()
         })
       });
 
@@ -1296,7 +1304,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (requireAuth('join')) openJoinRoomModal();
   });
 
-  // Create Room Form
+  // Create Room Form (City & Delivery Address Mandatory)
   document.getElementById('form-create-room').addEventListener('submit', async e => {
     e.preventDefault();
     const roomName = document.getElementById('room-name').value.trim();
@@ -1309,8 +1317,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const note = document.getElementById('room-note').value;
     const errEl = document.getElementById('create-room-error');
 
-    if (!roomName || !organizerName || !organizerCity || !budget || Number(budget) <= 0 || !currency || !revealDate) {
-      errEl.textContent = 'Please fill in all required fields (including your city and a valid gift budget).';
+    if (
+      !roomName ||
+      !organizerName ||
+      !organizerCity ||
+      !organizerAddress ||
+      !budget ||
+      Number(budget) <= 0 ||
+      !currency ||
+      !revealDate
+    ) {
+      errEl.textContent = 'Please fill in all required fields (including your city, delivery address, and gift budget).';
       errEl.classList.remove('hidden');
       return;
     }
@@ -1366,7 +1383,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('room-dashboard').scrollIntoView({ behavior: 'smooth' });
   });
 
-  // Join Room Form
+  // Join Room Form (City & Delivery Address Mandatory)
   document.getElementById('form-join-room').addEventListener('submit', async e => {
     e.preventDefault();
     const code = document.getElementById('join-code').value.trim();
@@ -1375,8 +1392,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const address = document.getElementById('join-address').value.trim();
     const errEl = document.getElementById('join-room-error');
 
-    if (!code || !participantName || !city) {
-      errEl.textContent = 'Please enter the room invitation code, your name, and your city.';
+    if (!code || !participantName || !city || !address) {
+      errEl.textContent = 'Please enter the room invitation code, your name, your city, and your delivery address.';
       errEl.classList.remove('hidden');
       return;
     }
@@ -1497,9 +1514,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <div><strong><i class="fa-solid fa-house"></i> Delivery Address:</strong> <span class="ship-address"></span></div>
     `;
     shippingEl.querySelector('.ship-city').textContent = match.city || 'Not provided';
-    shippingEl.querySelector('.ship-address').textContent = match.address
-      ? match.address
-      : 'Not provided (check with organizer if needed)';
+    shippingEl.querySelector('.ship-address').textContent = match.address || 'Not provided';
 
     const container = document.getElementById('recipient-wishlist-items');
     container.innerHTML = '';
@@ -1539,7 +1554,7 @@ document.addEventListener('DOMContentLoaded', () => {
     openModal('modal-recipient-wishlist');
   });
 
-  // Wishlist Item Form (Live PUT /wishlist)
+  // Wishlist Item Form (Unique Items + Live PUT /wishlist)
   document.getElementById('form-wishlist-item').addEventListener('submit', async e => {
     e.preventDefault();
     const index = Number(document.getElementById('wish-slot-index').value);
@@ -1551,6 +1566,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!name) {
       errEl.textContent = 'Please enter a gift name.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    if (DataService.hasDuplicateWish(name, index)) {
+      errEl.textContent = 'You already added this gift to your wishlist. Please enter a unique item.';
       errEl.classList.remove('hidden');
       return;
     }
