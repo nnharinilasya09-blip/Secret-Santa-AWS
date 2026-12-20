@@ -77,6 +77,31 @@ button, input, select, textarea {
   padding: 0 1.5rem;
 }
 
+/* Bright Golden Stars Scattered Throughout the Website */
+.site-stars {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  overflow: hidden;
+}
+
+.site-star {
+  position: absolute;
+  color: #FFE169;
+  font-size: 1.2rem;
+  opacity: 0.92;
+  text-shadow:
+    0 0 10px rgba(255, 225, 105, 0.95),
+    0 0 22px rgba(255, 183, 3, 0.8);
+  animation: twinkleStar 2s ease-in-out infinite alternate;
+}
+
+@keyframes twinkleStar {
+  0% { opacity: 0.58; transform: scale(0.9); }
+  100% { opacity: 1; transform: scale(1.28); }
+}
+
 /* Lively Snowfall Canvas */
 #snow-canvas {
   position: fixed;
@@ -85,6 +110,16 @@ button, input, select, textarea {
   height: 100%;
   pointer-events: none;
   z-index: 50;
+}
+
+/* Celebratory Confetti Canvas (renders above modals) */
+#confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 250;
 }
 
 main, header, footer {
@@ -115,6 +150,13 @@ main, header, footer {
 
 .btn:active {
   transform: translateY(0) scale(0.98);
+}
+
+.btn-sm {
+  padding: 0.54rem 1.05rem;
+  font-size: 0.84rem;
+  gap: 0.42rem;
+  white-space: nowrap;
 }
 
 .btn-lg {
@@ -205,7 +247,7 @@ main, header, footer {
   position: sticky;
   top: 0;
   z-index: 100;
-  background-color: rgba(255, 253, 247, 0.94);
+  background-color: rgba(255, 253, 247, 0.95);
   backdrop-filter: blur(12px);
   border-bottom: 2px solid rgba(255, 183, 3, 0.35);
 }
@@ -333,20 +375,197 @@ main, header, footer {
 }
 
 /* ==========================================================================
-   Hero Section & Animated Santa / Tree / Snowman
+   Hero Section — Lightish Green Christmas Night, Moon, Stars, Santa & Big Tree
    ========================================================================== */
 .hero-section {
+  position: relative;
   min-height: calc(100vh - 92px);
   display: flex;
   align-items: center;
-  padding: 3.5rem 0 4.5rem;
+  padding: 5.5rem 0 5.5rem;
+  overflow: hidden;
+  /* Lightish green night sky so the dark-green tree stands out sharply */
+  background:
+    radial-gradient(circle at 86% 14%, rgba(255, 243, 176, 0.24) 0%, transparent 32%),
+    radial-gradient(circle at 20% 25%, rgba(82, 229, 151, 0.14) 0%, transparent 45%),
+    linear-gradient(180deg, #114735 0%, #1d6b50 52%, #2f8b69 100%);
 }
 
+.hero-sky {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+
+/* Glowing Moon at Top Right Corner */
+.hero-moon {
+  position: absolute;
+  top: 24px;
+  right: 42px;
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fffef5 0%, #fff3b0 60%, #ffd166 100%);
+  box-shadow:
+    0 0 32px rgba(255, 243, 176, 0.7),
+    0 0 80px rgba(255, 209, 102, 0.35);
+  z-index: 1;
+}
+
+.moon-crater {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(212, 163, 74, 0.25);
+}
+
+.moon-crater.c1 { width: 16px; height: 16px; top: 18px; left: 20px; }
+.moon-crater.c2 { width: 11px; height: 11px; top: 44px; left: 48px; }
+.moon-crater.c3 { width: 8px; height: 8px; top: 56px; left: 26px; }
+
+/* Twinkling Night Sky Stars */
+.hero-stars {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.sky-star {
+  position: absolute;
+  border-radius: 50%;
+  background: #fff9db;
+  box-shadow: 0 0 8px rgba(255, 243, 176, 0.95);
+  animation: twinkleStar 2.2s ease-in-out infinite alternate;
+}
+
+.sky-star.sm { width: 3px; height: 3px; }
+.sky-star.md { width: 4.5px; height: 4.5px; }
+.sky-star.lg { width: 6px; height: 6px; }
+
+/* Flying Santa Layer (Above hero text and gliding across the moon) */
+.hero-santa-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 5;
+}
+
+.sleigh-flyer {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  width: clamp(320px, 42vw, 560px);
+  will-change: transform;
+  animation: sleighFlyAcross 18s linear infinite;
+  opacity: 0.96;
+  filter: drop-shadow(0 12px 20px rgba(4, 33, 21, 0.3));
+}
+
+.sleigh-bob {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  will-change: transform;
+  animation: sleighBob 2.8s ease-in-out infinite;
+}
+
+.sleigh-bob .leg {
+  transform-box: fill-box;
+  transform-origin: top center;
+}
+
+.sleigh-bob .leg-a {
+  animation: legGallopA 0.55s ease-in-out infinite alternate;
+}
+
+.sleigh-bob .leg-b {
+  animation: legGallopB 0.55s ease-in-out infinite alternate;
+}
+
+.orn-twinkle {
+  animation: twinkleBulb 1.5s infinite alternate;
+}
+.orn-twinkle.d2 { animation-delay: 0.5s; }
+.orn-twinkle.d3 { animation-delay: 1s; }
+
+/* Snowy Hills at Bottom of Hero */
+.hero-hills {
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  bottom: -48px;
+  height: 118px;
+  background: linear-gradient(180deg, rgba(243, 250, 255, 0.95) 0%, #ffffff 100%);
+  border-radius: 50% 50% 0 0;
+  box-shadow: 0 -10px 30px rgba(4, 33, 21, 0.16);
+  z-index: 2;
+}
+
+.hero-hills::before {
+  content: '';
+  position: absolute;
+  left: 14%;
+  bottom: 24px;
+  width: 58%;
+  height: 102px;
+  background: rgba(215, 245, 230, 0.55);
+  border-radius: 50% 50% 0 0;
+  z-index: -1;
+}
+
+@keyframes sleighFlyAcross {
+  0% {
+    transform: translate3d(-115%, 10px, 0) rotate(-3deg);
+    opacity: 0;
+  }
+  6% {
+    opacity: 0.96;
+  }
+  30% {
+    transform: translate3d(28vw, -8px, 0) rotate(2deg);
+  }
+  65% {
+    transform: translate3d(70vw, 8px, 0) rotate(-2deg);
+  }
+  94% {
+    opacity: 0.96;
+  }
+  100% {
+    transform: translate3d(calc(100vw + 120px), -4px, 0) rotate(1.5deg);
+    opacity: 0;
+  }
+}
+
+@keyframes sleighBob {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -10px, 0); }
+}
+
+@keyframes legGallopA {
+  0% { transform: rotate(-22deg); }
+  100% { transform: rotate(22deg); }
+}
+
+@keyframes legGallopB {
+  0% { transform: rotate(22deg); }
+  100% { transform: rotate(-22deg); }
+}
+
+/* Hero Two-Column Layout (Text Left, Big Dark-Green Tree + Snowman Right) */
 .hero-grid {
+  position: relative;
+  z-index: 3;
   display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-  gap: 3rem;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
   align-items: center;
+}
+
+.hero-content {
+  max-width: 600px;
 }
 
 .festive-badge {
@@ -360,16 +579,21 @@ main, header, footer {
   font-size: 0.88rem;
   font-weight: 700;
   margin-bottom: 1.25rem;
-  box-shadow: 0 4px 12px rgba(255, 183, 3, 0.25);
+  box-shadow: 0 6px 16px rgba(4, 33, 21, 0.22);
 }
 
 .hero-title {
   font-family: 'Mountains of Christmas', cursive;
-  font-size: clamp(2.8rem, 5vw, 4.2rem);
+  font-size: clamp(2.8rem, 5vw, 4.35rem);
   font-weight: 700;
-  color: var(--green-deep);
+  color: var(--white);
   margin-bottom: 1.15rem;
   line-height: 1.12;
+  text-shadow: 0 4px 18px rgba(4, 33, 21, 0.35);
+}
+
+.hero-section .accent-text {
+  color: var(--gold);
 }
 
 .accent-text {
@@ -378,7 +602,7 @@ main, header, footer {
 
 .hero-subtitle {
   font-size: 1.1rem;
-  color: var(--text-muted);
+  color: rgba(243, 250, 255, 0.92);
   max-width: 520px;
   margin-bottom: 2rem;
 }
@@ -392,137 +616,89 @@ main, header, footer {
 
 .hero-micro-tagline {
   font-size: 0.95rem;
-  color: var(--green-deep);
+  color: #fff3b0;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.hero-micro-tagline i { color: var(--red-vibrant); }
+.hero-micro-tagline i { color: #ff6b78; }
 
-/* Festive Winter Wonderland Card */
-.gift-scene-card {
-  position: relative;
-  background: linear-gradient(180deg, #102a4c 0%, #1d4e78 65%, #2a6f97 100%);
-  border-radius: var(--radius-lg);
-  padding: 2.4rem 1.5rem 1.8rem;
-  color: var(--white);
-  box-shadow: var(--shadow-lg);
-  overflow: hidden;
-  border: 3px solid var(--gold);
-}
-
-.glow-orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(40px);
-  opacity: 0.45;
-}
-
-.orb-1 { width: 170px; height: 170px; background: var(--gold); top: -40px; right: -20px; }
-.orb-2 { width: 160px; height: 160px; background: #4cc9f0; bottom: 20px; left: -30px; }
-
-.floating-ornament {
-  position: absolute;
-  color: var(--gold);
-  animation: floatGentle 3.5s ease-in-out infinite;
-  z-index: 3;
-}
-
-.ornament-star { top: 18px; left: 24px; font-size: 1.35rem; }
-.ornament-bell { top: 22px; right: 26px; font-size: 1.3rem; animation-delay: 0.8s; }
-.ornament-flake { top: 68px; right: 48px; font-size: 1.2rem; color: #bde0fe; animation-delay: 1.6s; }
-
-@keyframes floatGentle {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-9px) rotate(8deg); }
-}
-
-.festive-characters {
-  position: relative;
-  z-index: 3;
+/* Big Dark-Green Christmas Tree + Snowman on the Right */
+.hero-tree-wrap {
   display: flex;
+  justify-content: flex-end;
   align-items: flex-end;
-  justify-content: center;
-  gap: 0.25rem;
-  margin-top: 0.5rem;
-  margin-bottom: 1.2rem;
+  margin-top: -1rem;
 }
 
-.char-svg {
-  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.25));
+.hero-christmas-tree {
+  width: min(100%, 500px);
+  height: auto;
+  filter: drop-shadow(0 16px 26px rgba(4, 33, 21, 0.35));
 }
 
-.char-santa {
-  width: 122px;
-  animation: santaBob 2.6s ease-in-out infinite;
+.tree-star-top {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: starPulse 2.2s ease-in-out infinite alternate;
 }
 
-.char-tree {
-  width: 150px;
+@keyframes starPulse {
+  0% { transform: scale(0.95); filter: drop-shadow(0 0 6px #ffd166); }
+  100% { transform: scale(1.08); filter: drop-shadow(0 0 16px #fff3b0); }
 }
 
-.char-snowman {
-  width: 118px;
-  animation: snowmanSway 3.2s ease-in-out infinite;
+.tree-bulb {
+  animation: twinkleBulb 1.5s infinite alternate;
+}
+.tree-bulb.b-gold { animation-delay: 0.35s; }
+.tree-bulb.b-blue { animation-delay: 0.7s; }
+.tree-bulb.b-green { animation-delay: 1.05s; }
+
+.tree-bell {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: bellSwing 2.6s ease-in-out infinite alternate;
+}
+.tree-bell.d2 { animation-delay: 0.6s; }
+.tree-bell.d3 { animation-delay: 1.2s; }
+
+@keyframes bellSwing {
+  0% { transform: rotate(-6deg); }
+  100% { transform: rotate(6deg); }
 }
 
-@keyframes santaBob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-7px); }
+.hanging-gift {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: giftSway 3.1s ease-in-out infinite alternate;
+}
+.hanging-gift.d2 { animation-delay: 0.8s; }
+.hanging-gift.d3 { animation-delay: 1.4s; }
+
+@keyframes giftSway {
+  0% { transform: rotate(-4deg); }
+  100% { transform: rotate(4deg); }
+}
+
+.hero-snowman {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: snowmanSway 3.2s ease-in-out infinite alternate;
 }
 
 @keyframes snowmanSway {
-  0%, 100% { transform: rotate(-3deg); }
-  50% { transform: rotate(3deg); }
+  0% { transform: rotate(-2.5deg); }
+  100% { transform: rotate(2.5deg); }
 }
-
-.orn-twinkle {
-  animation: twinkleBulb 1.5s infinite alternate;
-}
-.orn-twinkle.d2 { animation-delay: 0.5s; }
-.orn-twinkle.d3 { animation-delay: 1s; }
-
-.snow-hill {
-  position: absolute;
-  left: -10%;
-  right: -10%;
-  bottom: 42px;
-  height: 55px;
-  background: rgba(255, 255, 255, 0.92);
-  border-radius: 50% 50% 0 0;
-  z-index: 2;
-}
-
-.scene-caption {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.6rem;
-  position: relative;
-  z-index: 4;
-  background: var(--green-deep);
-  margin: 0 -1.5rem -1.8rem;
-  padding: 1rem 1rem;
-  border-top: 2px solid var(--gold);
-}
-
-.scene-pill {
-  font-size: 0.82rem;
-  font-weight: 600;
-  padding: 0.38rem 0.9rem;
-  border-radius: 999px;
-  background-color: rgba(255, 255, 255, 0.14);
-  color: var(--white);
-}
-
-.scene-pill i { color: var(--gold); margin-right: 0.35rem; }
 
 /* ==========================================================================
-   Shared Sections
+   Shared Sections & Festive Christmas Details
    ========================================================================== */
 .section {
+  position: relative;
   padding: 5rem 0;
 }
 
@@ -537,15 +713,18 @@ main, header, footer {
 }
 
 .section-eyebrow {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
   font-size: 0.82rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.14em;
   color: var(--red-vibrant);
   background: #ffe5e8;
-  padding: 0.3rem 0.85rem;
+  padding: 0.32rem 0.9rem;
   border-radius: 999px;
+  border: 1px solid rgba(230, 57, 70, 0.22);
   margin-bottom: 0.75rem;
 }
 
@@ -641,25 +820,36 @@ main, header, footer {
 
 .meta-label { display: block; font-size: 0.8rem; color: var(--text-muted); }
 
+/* Secret Santa Assignment Banner — Text Left, Compact Buttons Side-by-Side Right */
 .draw-result-banner {
   background: linear-gradient(135deg, var(--green-deep), var(--green-vibrant));
   color: var(--white);
   border-radius: var(--radius-lg);
-  padding: 1.8rem 2rem;
+  padding: 1.5rem 1.85rem;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1.5rem;
+  gap: 1.25rem;
   margin-bottom: 2rem;
   border: 3px solid var(--gold);
   box-shadow: var(--shadow-md);
 }
 
+.draw-result-content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .draw-result-banner h3 {
   color: var(--white);
-  font-size: 1.7rem;
-  margin: 0.35rem 0;
+  font-size: 1.55rem;
+  margin: 0.3rem 0;
+}
+
+.draw-result-banner p {
+  font-size: 0.92rem;
+  opacity: 0.92;
 }
 
 .draw-result-banner .accent-text { color: var(--gold); }
@@ -668,11 +858,19 @@ main, header, footer {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--gold);
   font-weight: 700;
+}
+
+.draw-banner-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.65rem;
+  flex-shrink: 0;
 }
 
 .dash-main-grid {
@@ -823,13 +1021,33 @@ main, header, footer {
 }
 
 .step-card {
+  position: relative;
   background-color: var(--white);
   border-radius: var(--radius-lg);
   padding: 2.2rem 1.8rem;
   box-shadow: var(--shadow-sm);
-  border: 2px solid rgba(255, 183, 3, 0.35);
+  border: 2px solid rgba(255, 183, 3, 0.38);
   transition: transform var(--transition), box-shadow 0.25s ease;
   text-align: center;
+  overflow: hidden;
+}
+
+.step-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--red-vibrant),
+    var(--red-vibrant) 10px,
+    var(--white) 10px,
+    var(--white) 20px,
+    var(--green-vibrant) 20px,
+    var(--green-vibrant) 30px
+  );
 }
 
 .step-card:hover {
@@ -1037,7 +1255,7 @@ main, header, footer {
 .contact-card {
   max-width: 820px;
   margin: 0 auto;
-  background: linear-gradient(135deg, var(--sky-night), #1d4e78);
+  background: linear-gradient(135deg, var(--green-deep), #1a6649);
   color: var(--white);
   border-radius: var(--radius-lg);
   padding: 1.8rem 2rem;
@@ -1067,7 +1285,7 @@ main, header, footer {
    Footer
    ========================================================================== */
 .footer {
-  background: linear-gradient(180deg, var(--green-deep), #0a3622);
+  background: linear-gradient(180deg, var(--green-deep), #072919);
   color: var(--white);
   padding: 3.5rem 0 6rem;
   border-top: 4px solid var(--gold);
@@ -1141,7 +1359,7 @@ main, header, footer {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background-color: rgba(16, 42, 76, 0.65);
+  background-color: rgba(8, 38, 25, 0.68);
   backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
@@ -1403,17 +1621,25 @@ main, header, footer {
 .reveal.visible { opacity: 1; transform: translateY(0); }
 
 /* ==========================================================================
-   Responsive Design
+   Responsive Design & Accessibility
    ========================================================================== */
 @media (max-width: 992px) {
   .hero-grid, .dash-main-grid { grid-template-columns: 1fr; }
+  .hero-tree-wrap { justify-content: center; margin-top: 1.5rem; }
+  .hero-christmas-tree { width: min(100%, 380px); }
   .dash-meta-grid { grid-template-columns: repeat(2, 1fr); }
   .steps-grid { grid-template-columns: 1fr; }
   .wishlist-grid { grid-template-columns: repeat(2, 1fr); }
   .footer-grid { grid-template-columns: 1fr; }
+  .draw-result-banner { flex-wrap: wrap; }
 }
 
 @media (max-width: 768px) {
+  .hero-moon { width: 60px; height: 60px; top: 18px; right: 20px; }
+  .sleigh-flyer { top: 6px; width: 280px; animation-duration: 14s; }
+  .hero-hills { height: 85px; bottom: -34px; }
+  .draw-banner-actions { width: 100%; flex-wrap: wrap; }
+  .draw-banner-actions .btn-sm { flex: 1; }
   .nav-toggle { display: inline-flex; align-items: center; justify-content: center; }
   .nav-menu {
     position: absolute;
@@ -1433,8 +1659,433 @@ main, header, footer {
   .nav-links { flex-direction: column; align-items: flex-start; gap: 1rem; }
   .nav-auth { flex-direction: column; align-items: stretch; }
   .form-row { grid-template-columns: 1fr; }
-  .char-santa, .char-snowman { width: 92px; }
-  .char-tree { width: 115px; }
   .countdown-widget { bottom: 12px; left: 12px; width: 248px; padding: 0.75rem 0.9rem; }
   .time-value { font-size: 0.95rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sleigh-flyer,
+  .sleigh-bob,
+  .sleigh-bob .leg,
+  .tree-star-top,
+  .tree-bulb,
+  .tree-bell,
+  .hanging-gift,
+  .hero-snowman,
+  .sky-star,
+  .site-star {
+    animation: none;
+  }
+  .sleigh-flyer {
+    left: 50%;
+    transform: translateX(-50%);
+    opacity: 0.35;
+  }
+}
+/* ==========================================================================
+   Secret Santa — Christmas Extras (drop-in layer, loads AFTER style.css)
+   Small festive details: icicles, baubles, snow caps, candy canes, shimmer,
+   sparkle trail, greetings, jingle button, advent bar and more.
+   ========================================================================== */
+
+/* ---------- Global touches ---------- */
+::selection { background: #E63946; color: #fff; }
+html { scrollbar-color: #E63946 #e9f7ef; }
+::-webkit-scrollbar { width: 12px; }
+::-webkit-scrollbar-track { background: #e9f7ef; }
+::-webkit-scrollbar-thumb {
+  background: repeating-linear-gradient(45deg, #E63946 0 10px, #fff 10px 20px);
+  border-radius: 8px;
+  border: 2px solid #e9f7ef;
+}
+:focus-visible { outline: 3px dashed #FFB703; outline-offset: 3px; }
+
+/* ---------- Icicles hanging from the navbar ---------- */
+.navbar .icicles {
+  position: absolute;
+  left: 0; right: 0; top: 100%;
+  height: 26px;
+  background: var(--svg-icicles) repeat-x 0 0 / 90px 26px;
+  filter: drop-shadow(0 2px 3px rgba(18, 44, 79, 0.18));
+  pointer-events: none;
+}
+
+/* ---------- Swinging baubles on strings ---------- */
+.nav-ornaments {
+  position: absolute;
+  left: 0; right: 0; top: 100%;
+  height: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.nav-bauble {
+  position: absolute;
+  top: 0;
+  width: 0;
+  height: var(--len, 40px);
+  border-left: 1.5px solid rgba(227, 168, 43, 0.85);
+  transform-origin: top center;
+  animation: baubleSwing 3.4s ease-in-out infinite alternate;
+  animation-delay: var(--delay, 0s);
+}
+.nav-bauble::before {
+  content: '';
+  position: absolute;
+  bottom: -3px; left: -4px;
+  width: 8px; height: 5px;
+  background: #E3A82B;
+  border-radius: 2px;
+  z-index: 1;
+}
+.nav-bauble::after {
+  content: '';
+  position: absolute;
+  left: -12px; bottom: -22px;
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #fff 0 8%, var(--c, #E63946) 12% 68%, rgba(0, 0, 0, 0.35) 100%);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+}
+@keyframes baubleSwing {
+  from { transform: rotate(-9deg); }
+  to   { transform: rotate(9deg); }
+}
+
+/* ---------- Santa hat on the logo ---------- */
+.brand-icon { position: relative; }
+.brand-icon::after {
+  content: '';
+  position: absolute;
+  top: -15px; right: -13px;
+  width: 30px; height: 26px;
+  background: var(--svg-hat) no-repeat center / contain;
+  transform: rotate(14deg);
+  pointer-events: none;
+}
+.nav-brand:hover .brand-icon { animation: bellRing 0.7s ease; }
+@keyframes bellRing {
+  0%, 100% { transform: rotate(-6deg); }
+  20% { transform: rotate(14deg); }
+  40% { transform: rotate(-16deg); }
+  60% { transform: rotate(10deg); }
+  80% { transform: rotate(-10deg); }
+}
+
+/* ---------- Snow caps on cards ---------- */
+.dash-card, .meta-card, .contact-card, .wishlist-status-bar { position: relative; }
+.dash-card::before, .meta-card::before, .contact-card::before, .wishlist-status-bar::before {
+  content: '';
+  position: absolute;
+  left: 14px; right: 14px; top: -13px;
+  height: 16px;
+  background: var(--svg-snowcap) repeat-x 0 100% / 60px 16px;
+  pointer-events: none;
+}
+
+/* ---------- Snow drift icing on alternate sections ---------- */
+.section-alt::before {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 24px;
+  background: var(--svg-drift) repeat-x 0 0 / 60px 24px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* ---------- Section titles: spinning snowflakes ---------- */
+.section-header .section-title::before,
+.section-header .section-title::after {
+  content: '❄';
+  display: inline-block;
+  color: #9bd0f2;
+  font-size: 0.55em;
+  margin: 0 0.5em;
+  vertical-align: middle;
+  animation: spinSlow 9s linear infinite;
+}
+.section-header .section-title::after { animation-direction: reverse; }
+@keyframes spinSlow { to { transform: rotate(360deg); } }
+
+/* ---------- Step cards: little corner ornaments ---------- */
+.step-card::after {
+  position: absolute;
+  right: 14px; bottom: 8px;
+  font-size: 1.7rem;
+  opacity: 0.28;
+  transition: transform 0.3s, opacity 0.3s;
+}
+.step-card:nth-child(1)::after { content: '🎄'; }
+.step-card:nth-child(2)::after { content: '🔔'; }
+.step-card:nth-child(3)::after { content: '🎅'; }
+.step-card:hover::after { opacity: 0.8; transform: rotate(-12deg) scale(1.2); }
+
+/* ---------- Wishlist gift boxes: bows + wiggle ---------- */
+.gift-box-card::after {
+  content: '🎀';
+  position: absolute;
+  top: -17px; left: 50%;
+  transform: translateX(-50%);
+  font-size: 1.5rem;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.2));
+  transition: transform 0.3s;
+  pointer-events: none;
+}
+.gift-box-card:not(.filled)::after { opacity: 0.45; filter: grayscale(0.6); }
+.gift-box-card:hover::after { transform: translateX(-50%) rotate(12deg) scale(1.15); }
+.gift-box-card:not(.filled):hover .gift-box-icon { animation: giftWiggle 0.6s ease; }
+.gift-box-card.filled { box-shadow: 0 0 0 3px rgba(255, 209, 102, 0.35), var(--shadow-md); }
+@keyframes giftWiggle {
+  0%, 100% { transform: rotate(0) scale(1.15); }
+  25% { transform: rotate(-14deg) scale(1.15); }
+  75% { transform: rotate(14deg) scale(1.15); }
+}
+
+/* ---------- FAQ: tree closed, present when opened ---------- */
+.faq-question span::before { content: '🎄 '; }
+.faq-item.open .faq-question span::before { content: '🎁 '; }
+.faq-item.open { border-color: var(--red-vibrant); }
+
+/* ---------- Modals: candy-cane stripe ---------- */
+.modal-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 8px;
+  background: repeating-linear-gradient(-45deg, #E63946 0 10px, #fff 10px 20px, #1B8A5A 20px 30px);
+  pointer-events: none;
+}
+
+/* ---------- Toasts get a festive icon ---------- */
+.toast::before { content: '🎁 '; }
+.toast.toast-error::before { content: '🔔 '; }
+
+/* ---------- Hero: shimmer on big buttons ---------- */
+.btn-lg { position: relative; overflow: hidden; }
+.btn-lg::after {
+  content: '';
+  position: absolute;
+  top: 0; left: -120%;
+  width: 55%; height: 100%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: skewX(-20deg);
+  animation: btnShine 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+.btn-lg + .btn-lg::after { animation-delay: 1.2s; }
+@keyframes btnShine {
+  0%, 55% { left: -120%; }
+  80%, 100% { left: 160%; }
+}
+.festive-badge i { animation: badgeStar 2.4s ease-in-out infinite; }
+@keyframes badgeStar {
+  0%, 100% { transform: rotate(0) scale(1); }
+  50% { transform: rotate(72deg) scale(1.3); }
+}
+
+/* ---------- Hero: rotating multilingual greeting ---------- */
+.greeting-rotator {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin: -0.6rem 0 1.5rem;
+  min-height: 2rem;
+  color: #fff3b0;
+  font-family: 'Fredoka', sans-serif;
+  font-size: 1.3rem;
+}
+.greeting-rotator i { color: var(--gold); animation: bellRingSmall 2.4s ease-in-out infinite; transform-origin: top center; }
+.greet-text { transition: opacity 0.35s ease, transform 0.35s ease; }
+.greet-text.swap { opacity: 0; transform: translateY(8px); }
+.greet-lang { opacity: 0.7; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; font-family: 'Plus Jakarta Sans', sans-serif; }
+@keyframes bellRingSmall {
+  0%, 70%, 100% { transform: rotate(0); }
+  75% { transform: rotate(18deg); }
+  80% { transform: rotate(-16deg); }
+  85% { transform: rotate(12deg); }
+  90% { transform: rotate(-8deg); }
+}
+
+/* ---------- Hero: shooting stars ---------- */
+.shooting-star {
+  position: absolute;
+  width: 110px; height: 2px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), #fff);
+  border-radius: 2px;
+  opacity: 0;
+  filter: drop-shadow(0 0 4px #fff3b0);
+  animation: shoot 11s ease-in infinite;
+}
+@keyframes shoot {
+  0% { opacity: 0; transform: translate(0, 0) rotate(32deg); }
+  2% { opacity: 1; }
+  8% { opacity: 0; transform: translate(340px, 210px) rotate(32deg); }
+  100% { opacity: 0; transform: translate(340px, 210px) rotate(32deg); }
+}
+
+/* ---------- Hero: clickable snowman & star, speech bubble ---------- */
+.hero-snowman, .tree-star-top { cursor: pointer; }
+.tap-hint {
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, -100%);
+  background: #fff;
+  color: var(--red-dark);
+  font-weight: 700;
+  font-size: 0.78rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  box-shadow: var(--shadow-sm);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: hintBounce 1.6s ease-in-out infinite;
+  transition: opacity 0.4s;
+}
+.tap-hint.gone { opacity: 0; }
+@keyframes hintBounce {
+  0%, 100% { margin-top: 0; }
+  50% { margin-top: -7px; }
+}
+.hero-tree-wrap { position: relative; }
+
+.say-bubble {
+  position: fixed;
+  z-index: 120;
+  transform: translate(-50%, -100%);
+  max-width: 220px;
+  background: #fff;
+  color: var(--green-deep);
+  font-family: 'Fredoka', sans-serif;
+  font-size: 1rem;
+  padding: 0.6rem 1rem;
+  border-radius: 16px;
+  border: 2px solid var(--gold);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+  pointer-events: none;
+  animation: bubblePop 0.35s var(--transition) both;
+  transition: opacity 0.4s;
+}
+.say-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%; bottom: -9px;
+  width: 14px; height: 14px;
+  background: #fff;
+  border-right: 2px solid var(--gold);
+  border-bottom: 2px solid var(--gold);
+  transform: translateX(-50%) rotate(45deg);
+}
+.say-bubble.out { opacity: 0; }
+@keyframes bubblePop {
+  from { opacity: 0; transform: translate(-50%, -80%) scale(0.6); }
+  to { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+}
+
+/* ---------- Mouse sparkle trail ---------- */
+.trail-spark {
+  position: fixed;
+  z-index: 260;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  text-shadow: 0 0 8px currentColor;
+  animation: sparkFall 0.9s ease-out forwards;
+}
+@keyframes sparkFall {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0); }
+  to { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + 28px)) scale(0.3) rotate(140deg); }
+}
+
+/* ---------- Countdown: advent bar + Santa status ---------- */
+.countdown-widget { animation: widgetGlow 3s ease-in-out infinite alternate; }
+@keyframes widgetGlow {
+  from { box-shadow: var(--shadow-lg), 0 0 0 0 rgba(255, 209, 102, 0.0); }
+  to { box-shadow: var(--shadow-lg), 0 0 24px 4px rgba(255, 209, 102, 0.55); }
+}
+.advent-bar {
+  height: 8px;
+  margin-top: 0.6rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+.advent-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: repeating-linear-gradient(45deg, #fff 0 8px, #ff8fa3 8px 16px);
+  transition: width 0.8s ease;
+}
+.advent-note {
+  margin-top: 0.45rem;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #fff3b0;
+}
+
+/* ---------- Jingle Bells button ---------- */
+.jingle-btn {
+  position: fixed;
+  right: 20px; bottom: 20px;
+  z-index: 90;
+  width: 54px; height: 54px;
+  border-radius: 50%;
+  border: 2.5px solid var(--gold);
+  background: linear-gradient(135deg, var(--red-vibrant), var(--red-dark));
+  color: var(--gold);
+  font-size: 1.3rem;
+  cursor: pointer;
+  box-shadow: var(--shadow-lg);
+  transition: transform var(--transition);
+}
+.jingle-btn:hover { transform: scale(1.12) rotate(-8deg); }
+.jingle-btn.playing { animation: jinglePulse 1.2s ease-out infinite; }
+.jingle-btn.playing i { animation: bellRingSmall 0.9s ease-in-out infinite; transform-origin: top center; }
+@keyframes jinglePulse {
+  0% { box-shadow: var(--shadow-lg), 0 0 0 0 rgba(255, 209, 102, 0.7); }
+  100% { box-shadow: var(--shadow-lg), 0 0 0 18px rgba(255, 209, 102, 0); }
+}
+
+/* ---------- Footer: string of lights + nice list ---------- */
+.footer::before {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 16px;
+  background-image:
+    radial-gradient(circle, #ff4d5a 0 5px, transparent 6px),
+    radial-gradient(circle, #ffd166 0 5px, transparent 6px),
+    radial-gradient(circle, #52e597 0 5px, transparent 6px),
+    radial-gradient(circle, #4cc9f0 0 5px, transparent 6px);
+  background-size: 160px 16px;
+  background-position: 0 0, 40px 0, 80px 0, 120px 0;
+  background-repeat: repeat-x;
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.5));
+  animation: lightsBlink 1.6s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes lightsBlink {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+.footer-nice { margin-top: 0.5rem; color: #fff3b0; font-size: 0.88rem; }
+
+/* ---------- Small screens ---------- */
+@media (max-width: 768px) {
+  .nav-ornaments { display: none; }
+  .jingle-btn { width: 46px; height: 46px; right: 12px; bottom: 12px; font-size: 1.1rem; }
+  .greeting-rotator { font-size: 1.1rem; }
+  .tap-hint { display: none; }
+}
+
+/* ---------- Respect reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .nav-bauble, .shooting-star, .btn-lg::after, .festive-badge i, .greeting-rotator i,
+  .section-header .section-title::before, .section-header .section-title::after,
+  .countdown-widget, .footer::before, .tap-hint, .jingle-btn.playing, .jingle-btn.playing i {
+    animation: none;
+  }
+  .trail-spark { display: none; }
 }

@@ -68,20 +68,18 @@ Our goal is to transform a traditionally manual activity into a seamless digital
 - Wishlist and room activity visibility.
 - Access to the application's main Secret Santa features.
 
----
 
 ##  AWS Architecture
 
 Secret Santa uses AWS services to support its backend infrastructure.
-|--------------------|-----------------------------------------------------------------------------|
-| AWS Service        |                           Purpose                                           |
-|--------------------|-----------------------------------------------------------------------------|  
-| Amazon API Gateway | Exposes HTTP API endpoints and connects frontend requests to backend logic. |
-| AWS Lambda         | Executes Python backend functions without managing servers.                 |
-| Amazon DynamoDB    | Stores application data using a NoSQL database.                             |
-|--------------------|-----------------------------------------------------------------------------|
 
-### Architecture Flow
+                                                                            
+ 
+ Amazon API Gateway -- Exposes HTTP API endpoints and connects frontend requests to backend logic. 
+ AWS Lambda      --    Executes Python backend functions without managing servers.                 
+ Amazon DynamoDB --    Stores application data using a NoSQL database.                             
+
+ ## Architecture Flow
 
 
                  USERS
@@ -112,7 +110,7 @@ Secret Santa uses AWS services to support its backend infrastructure.
            PERSISTENT DATA
 
 
-### Why AWS?
+## Why AWS?
 
 - **Serverless execution:** Lambda removes the need to manage backend servers.
 - **API integration:** API Gateway provides HTTP endpoints for frontend-backend communication.
@@ -138,34 +136,29 @@ Secret Santa uses AWS services to support its backend infrastructure.
 ##  Project Structure
 
 Secret-Santa/
-│
-├── frontend/
-│   ├── index.html
-│   ├── style.css
-│   ├── app.js
-│   └── config.js
-│
-├── backend/
-│   ├── lambda_function.py
-│   ├── santa_matcher.py
-│   ├── db.py
-│   ├── validators.py
-│   └── requirements.txt
-│
-├── tests/
-│    |__ test_matcher.py
-│   
-│
-├── docs/
-│   ├── api-contract.md
-│   ├── architecture.md
-│   └── demo-script.md
-│
-├── .gitignore
-└── README.md
-```
+ frontend/
+     index.html
+     style.css
+     app.js
+     config.js
+ backend/
+     lambda_function.py
+     santa_matcher.py
+     db.py
+     validators.py
+     requirements.txt
 
----
+ tests/
+    test_matcher.py
+   
+
+ docs/
+    api-contract.md
+    architecture.md
+    demo-script.md
+
+.gitignore
+README.md
 
 ##  Getting Started
 
@@ -271,13 +264,13 @@ Potential improvements include:
 
 ##  Team
 
-**Project:** Secret Santa
+Project: Secret Santa
 
-**Hackathon:** AWS Winter Hackathon
+Hackathon: AWS Winter Hackathon
 
-**Team Size:** 2 Members
+Team Size: 2 Members
 
-**Development Approach:** Collaborative frontend and backend development using GitHub.
+Development Approach: Collaborative frontend and backend development using GitHub.
 
 ---
 

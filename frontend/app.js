@@ -4,7 +4,8 @@
  * Features: Cognito Email OTP Auth, Forgot Password Recovery, Profile Editing,
  *           Password Visibility Toggle, Idempotent Room Join, Mandatory Address,
  *           Auto-Restore Room on Login, Unique 10-Box Wishlists, Exclusions,
- *           Server-Side Draw, Match Reveal, and Anonymous Post-Draw Chat.
+ *           Server-Side Draw, Match Reveal, Anonymous Post-Draw Chat,
+ *           and Interactive Santa & Reindeer Sleigh Animation Controller.
  */
 
 'use strict';
@@ -710,7 +711,7 @@ function initCountdown() {
 }
 
 /* ==========================================================================
-   4. Lively Falling Snowflakes Animation
+   4. Lively Falling Snowflakes & Santa Reindeer Sleigh Animations
    ========================================================================== */
 function initSnowfall() {
   const canvas = document.getElementById('snow-canvas');
@@ -763,6 +764,30 @@ function initSnowfall() {
   }
 
   draw();
+}
+
+function initSantaSleigh() {
+  const track = document.querySelector('.santa-sleigh-track');
+  if (!track) return;
+
+  // Vary Santa's flight altitude slightly on each pass
+  track.addEventListener('animationiteration', () => {
+    const randomTop = Math.floor(Math.random() * 36) + 8;
+    track.style.top = `${randomTop}px`;
+  });
+
+  // Pause sleigh animation when tab is hidden to save GPU/battery
+  document.addEventListener('visibilitychange', () => {
+    track.style.animationPlayState = document.hidden ? 'paused' : 'running';
+  });
+}
+
+function triggerSantaFlyby() {
+  const track = document.querySelector('.santa-sleigh-track');
+  if (!track) return;
+  track.style.animation = 'none';
+  void track.offsetWidth; // Force reflow to restart flight immediately
+  track.style.animation = '';
 }
 
 /* ==========================================================================
@@ -1052,6 +1077,7 @@ async function renderRoomDashboard() {
 document.addEventListener('DOMContentLoaded', () => {
   initCountdown();
   initSnowfall();
+  initSantaSleigh();
   updateAuthUI();
 
   // Scroll Reveal Observer
@@ -1623,6 +1649,7 @@ document.addEventListener('DOMContentLoaded', () => {
         matchRes.ok && matchRes.match ? matchRes.match.participant_name : 'Your Match';
       animState.classList.add('hidden');
       doneState.classList.remove('hidden');
+      triggerSantaFlyby();
       await renderRoomDashboard();
     }, 1500);
   });
@@ -1862,3 +1889,521 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 });
+/**
+ * Secret Santa — Christmas Extras (drop-in layer, loads AFTER app.js)
+ * Adds: icicles, swinging baubles, confetti, sparkle cursor trail, multilingual
+ * greetings, shooting stars, clickable snowman & star, Jingle Bells (WebAudio),
+ * advent progress bar, festive tab title/favicon, and a working Santa fly-by.
+ * Does not modify any of your existing app logic.
+ */
+(function () {
+  'use strict';
+
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const finePointer = window.matchMedia('(pointer: fine)').matches;
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const rand = (a, b) => Math.random() * (b - a) + a;
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+  /* ------------------------------------------------------------------
+     1. SVG decorations exposed to the stylesheet as CSS variables
+     ------------------------------------------------------------------ */
+  const SVGS = {
+    icicles:
+      "<svg xmlns='http://www.w3.org/2000/svg' width='90' height='26' viewBox='0 0 90 26'>" +
+      "<polygon points='0,0 4,6 8,0 14,20 22,0 28,12 36,0 44,24 52,0 58,10 66,0 72,18 78,0 84,8 90,0' " +
+      "fill='#e8f6ff' stroke='#b9dcf5' stroke-width='0.8'/></svg>",
+    snowcap:
+      "<svg xmlns='http://www.w3.org/2000/svg' width='60' height='16' viewBox='0 0 60 16'>" +
+      "<path d='M0 16 V9 Q7.5 1 15 8 Q22.5 14 30 7 Q37.5 0 45 8 Q52.5 13 60 9 V16 Z' fill='#ffffff' stroke='#d5e8f6' stroke-width='1'/></svg>",
+    drift:
+      "<svg xmlns='http://www.w3.org/2000/svg' width='60' height='24' viewBox='0 0 60 24'>" +
+      "<path d='M0 0 H60 V9 Q52 24 45 11 Q37 24 30 11 Q22 24 15 11 Q7 24 0 9 Z' fill='#ffffff' fill-opacity='0.95'/></svg>",
+    hat:
+      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 34'>" +
+      "<path d='M4 28 Q8 4 28 3 Q24 14 36 24 L38 30 Z' fill='#E63946'/>" +
+      "<rect x='2' y='25' width='36' height='8' rx='4' fill='#ffffff'/>" +
+      "<circle cx='30' cy='4' r='4.5' fill='#ffffff'/></svg>"
+  };
+
+  function setSvgVars() {
+    const root = document.documentElement;
+    Object.entries(SVGS).forEach(([name, svg]) => {
+      root.style.setProperty(`--svg-${name}`, `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     2. Confetti engine (uses the existing #confetti-canvas)
+     ------------------------------------------------------------------ */
+  const cv = $('#confetti-canvas');
+  const cx = cv ? cv.getContext('2d') : null;
+  const COLORS = ['#E63946', '#FFD166', '#52E597', '#4CC9F0', '#FFFFFF', '#FF8FA3', '#FFB703'];
+  let particles = [];
+  let rafId = null;
+
+  function sizeCanvas() {
+    if (!cv) return;
+    const d = window.devicePixelRatio || 1;
+    cv.width = window.innerWidth * d;
+    cv.height = window.innerHeight * d;
+    cx.setTransform(d, 0, 0, d, 0, 0);
+  }
+
+  function tick() {
+    particles = particles.filter(p => p.life < p.max && p.y < window.innerHeight + 30);
+    cx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    if (!particles.length) {
+      rafId = null;
+      return;
+    }
+    particles.forEach(p => {
+      p.vx *= 0.985;
+      p.vy = p.vy * 0.985 + 0.18;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.rot += p.vr;
+      p.life++;
+      cx.save();
+      cx.globalAlpha = Math.min(1, (p.max - p.life) / 30);
+      cx.translate(p.x, p.y);
+      cx.rotate(p.rot);
+      cx.fillStyle = p.color;
+      if (p.shape === 'c') {
+        cx.beginPath();
+        cx.arc(0, 0, p.w / 2, 0, Math.PI * 2);
+        cx.fill();
+      } else {
+        cx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      }
+      cx.restore();
+    });
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function confetti({ x = window.innerWidth / 2, y = window.innerHeight * 0.4, count = 120,
+                      angle = -Math.PI / 2, spread = Math.PI * 2, power = 1 } = {}) {
+    if (!cx || reduce) return;
+    for (let i = 0; i < count; i++) {
+      const a = angle + rand(-spread / 2, spread / 2);
+      const s = rand(4, 11) * power;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s,
+        w: rand(6, 11), h: rand(4, 8),
+        rot: rand(0, 6), vr: rand(-0.3, 0.3),
+        color: pick(COLORS),
+        shape: Math.random() < 0.3 ? 'c' : 'r',
+        life: 0, max: rand(90, 170)
+      });
+    }
+    if (!rafId) rafId = requestAnimationFrame(tick);
+  }
+
+  function celebrate() {
+    const w = window.innerWidth, h = window.innerHeight;
+    confetti({ x: w * 0.15, y: h * 0.9, angle: -Math.PI / 2.6, spread: 1.1, count: 90, power: 1.5 });
+    confetti({ x: w * 0.85, y: h * 0.9, angle: -Math.PI + Math.PI / 2.6, spread: 1.1, count: 90, power: 1.5 });
+    setTimeout(() => confetti({ x: w / 2, y: h * 0.3, count: 110 }), 250);
+  }
+
+  window.launchConfetti = confetti;
+  window.celebrateChristmas = celebrate;
+
+  /* The original triggerSantaFlyby looked for a class that doesn't exist in the
+     HTML, so nothing flew. Replace it so the real sleigh restarts + confetti pops. */
+  window.triggerSantaFlyby = function () {
+    const flyer = $('.sleigh-flyer');
+    if (flyer) {
+      flyer.style.animation = 'none';
+      void flyer.offsetWidth;
+      flyer.style.animation = '';
+    }
+    celebrate();
+  };
+
+  /* ------------------------------------------------------------------
+     3. Navbar: icicles + swinging baubles
+     ------------------------------------------------------------------ */
+  function initNavDecor() {
+    const nav = $('#navbar');
+    if (!nav) return;
+
+    const ic = document.createElement('div');
+    ic.className = 'icicles';
+    ic.setAttribute('aria-hidden', 'true');
+    nav.appendChild(ic);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'nav-ornaments';
+    wrap.setAttribute('aria-hidden', 'true');
+    [
+      { left: '9%', len: 34, c: '#E63946', delay: '0s' },
+      { left: '47%', len: 52, c: '#FFD166', delay: '-1.2s' },
+      { left: '63%', len: 30, c: '#2A9D8F', delay: '-2.1s' },
+      { left: '90%', len: 44, c: '#7B2CBF', delay: '-0.6s' }
+    ].forEach(o => {
+      const b = document.createElement('span');
+      b.className = 'nav-bauble';
+      b.style.left = o.left;
+      b.style.setProperty('--len', `${o.len}px`);
+      b.style.setProperty('--c', o.c);
+      b.style.setProperty('--delay', o.delay);
+      wrap.appendChild(b);
+    });
+    nav.appendChild(wrap);
+  }
+
+  /* ------------------------------------------------------------------
+     4. Mouse sparkle trail
+     ------------------------------------------------------------------ */
+  function initSparkleTrail() {
+    if (!finePointer || reduce) return;
+    let lx = 0, ly = 0;
+    const glyphs = ['✦', '✧', '❄', '★'];
+    const colors = ['#FFE169', '#FFFFFF', '#FF8FA3', '#9bd0f2', '#7CF0B0'];
+    document.addEventListener('mousemove', e => {
+      const dx = e.clientX - lx, dy = e.clientY - ly;
+      if (dx * dx + dy * dy < 900) return;
+      lx = e.clientX;
+      ly = e.clientY;
+      const s = document.createElement('span');
+      s.className = 'trail-spark';
+      s.textContent = pick(glyphs);
+      s.style.left = `${e.clientX}px`;
+      s.style.top = `${e.clientY}px`;
+      s.style.color = pick(colors);
+      s.style.fontSize = `${rand(10, 18)}px`;
+      s.style.setProperty('--dx', `${rand(-14, 14)}px`);
+      document.body.appendChild(s);
+      setTimeout(() => s.remove(), 900);
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     5. Hero: greetings, shooting stars, clickable snowman & star
+     ------------------------------------------------------------------ */
+  function initHeroExtras() {
+    // Multilingual rotating greeting
+    const actions = $('.hero-actions');
+    if (actions) {
+      const greetings = [
+        ['Merry Christmas', 'English'],
+        ['Feliz Navidad', 'Español'],
+        ['Joyeux Noël', 'Français'],
+        ['Frohe Weihnachten', 'Deutsch'],
+        ['Buon Natale', 'Italiano'],
+        ['メリークリスマス', '日本語'],
+        ['क्रिसमस की शुभकामनाएँ', 'हिन्दी'],
+        ['క్రిస్మస్ శుభాకాంక్షలు', 'తెలుగు']
+      ];
+      const el = document.createElement('p');
+      el.className = 'greeting-rotator';
+      el.setAttribute('aria-hidden', 'true');
+      el.innerHTML = '<i class="fa-solid fa-bell"></i><span class="greet-text"></span><small class="greet-lang"></small>';
+      actions.parentNode.insertBefore(el, actions);
+      const text = $('.greet-text', el);
+      const lang = $('.greet-lang', el);
+      let i = 0;
+      const show = () => {
+        text.textContent = greetings[i][0];
+        lang.textContent = greetings[i][1];
+      };
+      show();
+      setInterval(() => {
+        text.classList.add('swap');
+        setTimeout(() => {
+          i = (i + 1) % greetings.length;
+          show();
+          text.classList.remove('swap');
+        }, 350);
+      }, 2800);
+    }
+
+    // Shooting stars
+    const sky = $('.hero-sky');
+    if (sky && !reduce) {
+      [
+        { top: '8%', left: '12%', delay: '2s', dur: '11s' },
+        { top: '15%', left: '48%', delay: '6.5s', dur: '13s' }
+      ].forEach(o => {
+        const s = document.createElement('span');
+        s.className = 'shooting-star';
+        s.style.top = o.top;
+        s.style.left = o.left;
+        s.style.animationDelay = o.delay;
+        s.style.animationDuration = o.dur;
+        sky.appendChild(s);
+      });
+    }
+
+    // Speech bubble helper
+    function say(target, message) {
+      const r = target.getBoundingClientRect();
+      const b = document.createElement('div');
+      b.className = 'say-bubble';
+      b.textContent = message;
+      b.style.left = `${r.left + r.width / 2}px`;
+      b.style.top = `${r.top - 6}px`;
+      document.body.appendChild(b);
+      setTimeout(() => b.classList.add('out'), 2300);
+      setTimeout(() => b.remove(), 2800);
+    }
+
+    const snowman = $('.hero-snowman');
+    const star = $('.tree-star-top');
+    const wrap = $('.hero-tree-wrap');
+    let hint = null;
+
+    function placeHint() {
+      if (!hint || !snowman || !wrap) return;
+      const s = snowman.getBoundingClientRect();
+      const w = wrap.getBoundingClientRect();
+      hint.style.left = `${s.left - w.left + s.width / 2}px`;
+      hint.style.top = `${s.top - w.top - 6}px`;
+    }
+
+    if (snowman && wrap) {
+      hint = document.createElement('div');
+      hint.className = 'tap-hint';
+      hint.textContent = 'Tap me! ☃️';
+      wrap.appendChild(hint);
+      setTimeout(placeHint, 900);
+      window.addEventListener('resize', placeHint);
+    }
+
+    function dismissHint() {
+      if (hint) {
+        hint.classList.add('gone');
+        setTimeout(() => hint && hint.remove(), 500);
+        hint = null;
+      }
+    }
+
+    const snowmanLines = [
+      'Ho ho ho! Snow much fun! ☃️',
+      'Stay frosty, friend ❄️',
+      "I'm a snowman of my word!",
+      'Carrot noses are in this season 🥕',
+      'Make sure you put me on the Nice List!'
+    ];
+    let line = 0;
+    if (snowman) {
+      snowman.addEventListener('click', () => {
+        dismissHint();
+        say(snowman, snowmanLines[line++ % snowmanLines.length]);
+        const r = snowman.getBoundingClientRect();
+        confetti({ x: r.left + r.width / 2, y: r.top, count: 40, power: 0.7 });
+      });
+    }
+    if (star) {
+      star.addEventListener('click', () => {
+        dismissHint();
+        const r = star.getBoundingClientRect();
+        confetti({ x: r.left + r.width / 2, y: r.top + r.height / 2, count: 90 });
+        say(star, 'Make a wish! ✨');
+      });
+    }
+  }
+
+  /* ------------------------------------------------------------------
+     6. Countdown extras: sleeps-to-go, Santa status, advent bar
+     ------------------------------------------------------------------ */
+  function initAdvent() {
+    const timer = $('#countdown-timer');
+    if (!timer) return;
+
+    const bar = document.createElement('div');
+    bar.className = 'advent-bar';
+    bar.innerHTML = '<span class="advent-fill"></span>';
+    const note = document.createElement('div');
+    note.className = 'advent-note';
+    timer.after(bar, note);
+    const fill = $('.advent-fill', bar);
+
+    const target = new Date('2026-12-25T00:00:00').getTime();
+    const start = new Date('2026-12-01T00:00:00').getTime();
+
+    function update() {
+      const now = Date.now();
+      const diff = target - now;
+      const pct = Math.max(0, Math.min(100, ((now - start) / (target - start)) * 100));
+      fill.style.width = `${pct}%`;
+      if (diff <= 0) {
+        bar.classList.add('hidden');
+        note.textContent = '🎄 Merry Christmas! Time to unwrap the magic.';
+        return;
+      }
+      const sleeps = Math.ceil(diff / 86400000);
+      let msg;
+      if (sleeps > 14) msg = 'Santa is checking his list… 📜';
+      else if (sleeps > 7) msg = 'The elves are wrapping gifts 🎁';
+      else if (sleeps > 1) msg = 'Santa is loading the sleigh! 🛷';
+      else msg = "Christmas Eve — Santa takes off tonight! 🎅";
+      note.textContent = `${sleeps} ${sleeps === 1 ? 'sleep' : 'sleeps'} to go · ${msg}`;
+    }
+    update();
+    setInterval(update, 60000);
+  }
+
+  /* ------------------------------------------------------------------
+     7. Jingle Bells (synthesised bell tones with WebAudio, no audio files)
+     ------------------------------------------------------------------ */
+  function initJingle() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'jingle-btn';
+    btn.setAttribute('aria-label', 'Play Jingle Bells');
+    btn.setAttribute('aria-pressed', 'false');
+    btn.title = 'Play Jingle Bells';
+    btn.innerHTML = '<i class="fa-solid fa-bell"></i>';
+    document.body.appendChild(btn);
+
+    const NOTES = { C: 261.63, D: 293.66, E: 329.63, F: 349.23, G: 392.0 };
+    const TUNE = [
+      ['E', 1], ['E', 1], ['E', 2], ['E', 1], ['E', 1], ['E', 2],
+      ['E', 1], ['G', 1], ['C', 1.5], ['D', 0.5], ['E', 4],
+      ['F', 1], ['F', 1], ['F', 1.5], ['F', 0.5], ['F', 1], ['E', 1], ['E', 1], ['E', 0.5], ['E', 0.5],
+      ['E', 1], ['D', 1], ['D', 1], ['E', 1], ['D', 2], ['G', 2]
+    ];
+    const BEAT = 60 / 132;
+
+    let ctx = null;
+    let master = null;
+    let loopTimer = null;
+
+    function bell(freq, t, dur) {
+      [[1, 0.6, 1.1], [2.76, 0.25, 0.5], [5.4, 0.12, 0.3]].forEach(([mult, gain, len]) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.value = freq * 2 * mult;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(gain, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(dur, 0.5) * len + 0.35);
+        o.connect(g);
+        g.connect(master);
+        o.start(t);
+        o.stop(t + Math.max(dur, 0.5) * len + 0.5);
+      });
+    }
+
+    function playLoop() {
+      if (!ctx) return;
+      let t = ctx.currentTime + 0.1;
+      TUNE.forEach(([n, beats]) => {
+        bell(NOTES[n], t, beats * BEAT);
+        t += beats * BEAT;
+      });
+      loopTimer = setTimeout(playLoop, (t - ctx.currentTime + 0.8) * 1000);
+    }
+
+    function start() {
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = 0.16;
+      master.connect(ctx.destination);
+      btn.classList.add('playing');
+      btn.setAttribute('aria-pressed', 'true');
+      btn.setAttribute('aria-label', 'Pause Jingle Bells');
+      btn.title = 'Pause Jingle Bells';
+      playLoop();
+    }
+
+    function stop() {
+      clearTimeout(loopTimer);
+      loopTimer = null;
+      if (ctx) {
+        ctx.close().catch(() => {});
+        ctx = null;
+      }
+      btn.classList.remove('playing');
+      btn.setAttribute('aria-pressed', 'false');
+      btn.setAttribute('aria-label', 'Play Jingle Bells');
+      btn.title = 'Play Jingle Bells';
+    }
+
+    btn.addEventListener('click', () => (ctx ? stop() : start()));
+  }
+
+  /* ------------------------------------------------------------------
+     8. Celebrations hooked onto existing UI (no changes to app.js needed)
+     ------------------------------------------------------------------ */
+  function watchBecomesVisible(el, handler) {
+    if (!el) return;
+    let wasVisible = !el.classList.contains('hidden');
+    new MutationObserver(() => {
+      const nowVisible = !el.classList.contains('hidden');
+      if (nowVisible && !wasVisible) handler(el);
+      wasVisible = nowVisible;
+    }).observe(el, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  function initCelebrations() {
+    // Room created
+    watchBecomesVisible($('#modal-room-success'), celebrate);
+
+    // Wishlist marked complete (only when the person just clicked the button)
+    let lastCompleteClick = 0;
+    const completeBtn = $('#btn-complete-wishlist');
+    if (completeBtn) completeBtn.addEventListener('click', () => (lastCompleteClick = Date.now()));
+    watchBecomesVisible($('#wishlist-complete-badge'), el => {
+      if (Date.now() - lastCompleteClick > 4000) return;
+      const r = el.getBoundingClientRect();
+      confetti({ x: r.left + r.width / 2, y: r.top, count: 80, power: 0.9 });
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     9. Tab title + favicon + footer
+     ------------------------------------------------------------------ */
+  function initMeta() {
+    const original = document.title;
+    document.addEventListener('visibilitychange', () => {
+      document.title = document.hidden ? '🎅 Santa misses you! Come back…' : original;
+    });
+
+    if (!$('link[rel~="icon"]')) {
+      const link = document.createElement('link');
+      link.rel = 'icon';
+      link.href =
+        'data:image/svg+xml,' +
+        encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>");
+      document.head.appendChild(link);
+    }
+
+    const meta = $('.footer-meta');
+    if (meta) {
+      const p = document.createElement('p');
+      p.className = 'footer-nice';
+      p.textContent = '🎅 Santa checked his list twice — you are on the Nice List!';
+      meta.appendChild(p);
+    }
+  }
+
+  /* ------------------------------------------------------------------
+     Init
+     ------------------------------------------------------------------ */
+  function init() {
+    setSvgVars();
+    sizeCanvas();
+    window.addEventListener('resize', sizeCanvas);
+    initNavDecor();
+    initSparkleTrail();
+    initHeroExtras();
+    initAdvent();
+    initJingle();
+    initCelebrations();
+    initMeta();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
